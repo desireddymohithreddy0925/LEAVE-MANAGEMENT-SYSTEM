@@ -86,6 +86,16 @@ export interface LeaveBalance {
 
 export type LeaveStatus = 'PENDING' | 'PARTIALLY_APPROVED' | 'APPROVED' | 'REJECTED' | 'CANCELLED';
 
+export interface LeaveSignoff {
+  id: number;
+  approverRole: string;
+  approverId?: number;
+  approverEmail?: string;
+  status: string;
+  comments?: string;
+  signedAt?: string;
+}
+
 export interface LeaveRequest {
   id: number;
   employee?: Employee;
@@ -107,6 +117,7 @@ export interface LeaveRequest {
   hrApprovalStatus?: string;
   hrApprovedByEmail?: string;
   hrApprovedAt?: string;
+  signoffs?: LeaveSignoff[];
 }
 
 export interface Holiday {

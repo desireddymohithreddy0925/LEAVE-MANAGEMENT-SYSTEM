@@ -18,6 +18,7 @@ import PersonOutlineOutlinedIcon from '@mui/icons-material/PersonOutlineOutlined
 import LogoutOutlinedIcon from '@mui/icons-material/LogoutOutlined';
 import AdminPanelSettingsOutlinedIcon from '@mui/icons-material/AdminPanelSettingsOutlined';
 import SupervisorAccountOutlinedIcon from '@mui/icons-material/SupervisorAccountOutlined';
+import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 
@@ -34,6 +35,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onClose }) => {
   const { user, roles, hasAnyRole, logout } = useAuth();
 
   const canAccessManager = hasAnyRole(['MANAGER', 'ADMIN']);
+  const canApproveLeaves = hasAnyRole(['MANAGER', 'HR', 'ADMIN']);
 
   const navItems = [
     { text: 'Overview', path: '/dashboard', icon: <DashboardOutlinedIcon /> },
@@ -42,9 +44,14 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onClose }) => {
     { text: 'My Profile', path: '/profile', icon: <PersonOutlineOutlinedIcon /> },
   ];
 
-  const managementItems = canAccessManager
-    ? [{ text: 'Manager Dashboard', path: '/manager', icon: <SupervisorAccountOutlinedIcon /> }]
-    : [];
+  const managementItems = [
+    ...(canAccessManager
+      ? [{ text: 'Manager Dashboard', path: '/manager', icon: <SupervisorAccountOutlinedIcon /> }]
+      : []),
+    ...(canApproveLeaves
+      ? [{ text: 'Leave Approvals', path: '/manager/approvals', icon: <FactCheckOutlinedIcon /> }]
+      : []),
+  ];
 
   const handleNavigation = (path: string) => {
     navigate(path);

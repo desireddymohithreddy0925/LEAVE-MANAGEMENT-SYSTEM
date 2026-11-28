@@ -24,11 +24,6 @@ import {
   Stack,
   Tooltip,
   MenuItem,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogContentText,
-  DialogActions,
   Avatar,
 } from '@mui/material';
 import PendingActionsOutlinedIcon from '@mui/icons-material/PendingActionsOutlined';
@@ -39,12 +34,14 @@ import RefreshOutlinedIcon from '@mui/icons-material/RefreshOutlined';
 import SearchIcon from '@mui/icons-material/Search';
 import ClearIcon from '@mui/icons-material/Clear';
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
-import CancelOutlinedIcon from '@mui/icons-material/CancelOutlined';
 import PersonSearchOutlinedIcon from '@mui/icons-material/PersonSearchOutlined';
+import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';
 import ErrorOutlineOutlinedIcon from '@mui/icons-material/ErrorOutlineOutlined';
 import EventAvailableOutlinedIcon from '@mui/icons-material/EventAvailableOutlined';
 import CalendarMonthOutlinedIcon from '@mui/icons-material/CalendarMonthOutlined';
+import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined';
+import { useNavigate } from 'react-router-dom';
 import apiClient from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useNotification } from '../context/NotificationContext';
@@ -54,6 +51,12 @@ import PageHeader from '../components/common/PageHeader';
 import LeaveStatusChip from '../components/common/LeaveStatusChip';
 import TeamLeaveCalendar from '../components/manager/TeamLeaveCalendar';
 import EmployeeLeaveDrawer from '../components/manager/EmployeeLeaveDrawer';
+import TeamLeaveDetailModal from '../components/manager/TeamLeaveDetailModal';
+import {
+  ApproveLeaveDialog,
+  RejectLeaveDialog,
+  ApprovalOutcome,
+} from '../components/manager/LeaveApprovalDecisionDialogs';
 
 type ManagerWorkspaceTab = 'OVERVIEW' | 'CALENDAR' | 'TEAM';
 
@@ -75,6 +78,7 @@ const addDaysIso = (baseIso: string, days: number): string => {
 };
 
 export const ManagerDashboard: React.FC = () => {
+  const navigate = useNavigate();
   const { employee } = useAuth();
   const { showSuccess, showError } = useNotification();
 
@@ -96,15 +100,13 @@ export const ManagerDashboard: React.FC = () => {
   const [historyRowsPerPage, setHistoryRowsPerPage] = useState<number>(10);
   const [teamSearch, setTeamSearch] = useState<string>('');
 
-  // Employee drill-down drawer
+  // Employee drill-down drawer & leave request detail modal
   const [inspectedEmployee, setInspectedEmployee] = useState<Employee | null>(null);
+  const [detailTarget, setDetailTarget] = useState<LeaveRequest | null>(null);
 
   // Approval / Rejection action modals
   const [approveTarget, setApproveTarget] = useState<LeaveRequest | null>(null);
   const [rejectTarget, setRejectTarget] = useState<LeaveRequest | null>(null);
-  const [rejectReason, setRejectReason] = useState<string>('');
-  const [rejectReasonError, setRejectReasonError] = useState<string | null>(null);
-  const [processingDecision, setProcessingDecision] = useState<boolean>(false);
 
   const fetchManagerData = useCallback(
     async (isRefresh = false) => {
@@ -245,54 +247,44 @@ export const ManagerDashboard: React.FC = () => {
     });
   }, [teamMembers, teamSearch]);
 
-  // Handle approval action
-  const handleConfirmApprove = async () => {
-    if (!approveTarget) return;
-    setProcessingDecision(true);
-    try {
-      await apiClient.put(`/api/leave-requests/${approveTarget.id}/approve`);
-      showSuccess(
-        `Approved ${approveTarget.employee?.firstName || 'employee'}'s ${approveTarget.leaveType?.name || 'leave'} request.`
-      );
-      setApproveTarget(null);
-      await fetchManagerData(false);
-    } catch (err: unknown) {
-      const axiosErr = err as { response?: { data?: { message?: string } } };
-      showError(axiosErr.response?.data?.message || 'Unable to approve leave request.');
-    } finally {
-      setProcessingDecision(false);
+  // Handle shared approval outcome (including updated employee balance notification)
+  const handleApproveSuccess = async (outcome: ApprovalOutcome) => {
+    const { updatedRequest, updatedBalance } = outcome;
+    const empName = updatedRequest.employee
+      ? `${updatedRequest.employee.firstName} ${updatedRequest.employee.lastName}`
+      : 'Employee';
+    const newAvail = updatedBalance
+      ? updatedBalance.available ?? updatedBalance.availableDays ?? null
+      : null;
+
+    setApproveTarget(null);
+    if (detailTarget?.id === updatedRequest.id) {
+      setDetailTarget(updatedRequest);
     }
+
+    if (updatedRequest.status === 'APPROVED' && newAvail !== null) {
+      showSuccess(`Approved ${empName}'s request. Remaining quota updated to ${newAvail} day(s).`);
+    } else if (updatedRequest.status === 'PARTIALLY_APPROVED') {
+      showSuccess(`Sign-off recorded for ${empName}'s request #${updatedRequest.id}. Awaiting dual HR approval.`);
+    } else {
+      showSuccess(`Approved ${empName}'s leave request.`);
+    }
+
+    await fetchManagerData(false);
   };
 
-  // Handle rejection action
-  const handleConfirmReject = async () => {
-    if (!rejectTarget) return;
-    const trimmed = rejectReason.trim();
-    if (!trimmed) {
-      setRejectReasonError('Rejection reason is mandatory.');
-      return;
-    }
-    if (trimmed.length > 500) {
-      setRejectReasonError('Rejection reason must not exceed 500 characters.');
-      return;
-    }
+  // Handle shared rejection outcome
+  const handleRejectSuccess = async (updatedRequest: LeaveRequest) => {
+    const empName = updatedRequest.employee
+      ? `${updatedRequest.employee.firstName} ${updatedRequest.employee.lastName}`
+      : 'Employee';
 
-    setProcessingDecision(true);
-    try {
-      await apiClient.put(`/api/leave-requests/${rejectTarget.id}/reject`, { reason: trimmed });
-      showSuccess(
-        `Rejected ${rejectTarget.employee?.firstName || 'employee'}'s ${rejectTarget.leaveType?.name || 'leave'} request.`
-      );
-      setRejectTarget(null);
-      setRejectReason('');
-      setRejectReasonError(null);
-      await fetchManagerData(false);
-    } catch (err: unknown) {
-      const axiosErr = err as { response?: { data?: { message?: string } } };
-      showError(axiosErr.response?.data?.message || 'Unable to reject leave request.');
-    } finally {
-      setProcessingDecision(false);
+    setRejectTarget(null);
+    if (detailTarget?.id === updatedRequest.id) {
+      setDetailTarget(updatedRequest);
     }
+    showSuccess(`Rejected ${empName}'s leave request #${updatedRequest.id}.`);
+    await fetchManagerData(false);
   };
 
   if (loading) {
@@ -323,6 +315,21 @@ export const ManagerDashboard: React.FC = () => {
                 }}
               />
             )}
+            <Button
+              size="small"
+              variant="contained"
+              startIcon={<FactCheckOutlinedIcon style={{ fontSize: 16, color: '#C5A880' }} />}
+              onClick={() => navigate('/manager/approvals')}
+              sx={{
+                backgroundColor: '#111315',
+                color: '#FAF9F6',
+                fontWeight: 600,
+                fontSize: '0.8rem',
+                '&:hover': { backgroundColor: '#23272C' },
+              }}
+            >
+              Approval Workflow
+            </Button>
             <Tooltip title="Refresh team data">
               <span>
                 <IconButton
@@ -715,6 +722,19 @@ export const ManagerDashboard: React.FC = () => {
                               </TableCell>
                               <TableCell align="right">
                                 <Stack direction="row" spacing={0.75} justifyContent="flex-end">
+                                  <Tooltip title="View request details">
+                                    <IconButton
+                                      size="small"
+                                      onClick={() => setDetailTarget(req)}
+                                      sx={{
+                                        border: '1px solid #EAE6DF',
+                                        color: '#4B5563',
+                                        '&:hover': { borderColor: '#B8976C', color: '#16181B' },
+                                      }}
+                                    >
+                                      <VisibilityOutlinedIcon fontSize="small" />
+                                    </IconButton>
+                                  </Tooltip>
                                   {req.employee && (
                                     <Tooltip title="Inspect employee balance & history">
                                       <IconButton
@@ -748,11 +768,7 @@ export const ManagerDashboard: React.FC = () => {
                                   <Button
                                     size="small"
                                     variant="outlined"
-                                    onClick={() => {
-                                      setRejectTarget(req);
-                                      setRejectReason('');
-                                      setRejectReasonError(null);
-                                    }}
+                                    onClick={() => setRejectTarget(req)}
                                     sx={{
                                       fontSize: '0.725rem',
                                       py: 0.4,
@@ -1293,92 +1309,32 @@ export const ManagerDashboard: React.FC = () => {
         </Stack>
       )}
 
+      {/* Leave Request Details Modal */}
+      <TeamLeaveDetailModal
+        request={detailTarget}
+        currentEmployeeId={employee?.id}
+        onClose={() => setDetailTarget(null)}
+        onApproveClick={(req) => setApproveTarget(req)}
+        onRejectClick={(req) => setRejectTarget(req)}
+      />
+
       {/* Employee Leave Details Drawer */}
       <EmployeeLeaveDrawer employee={inspectedEmployee} onClose={() => setInspectedEmployee(null)} />
 
-      {/* Approve Confirmation Dialog */}
-      <Dialog
-        open={Boolean(approveTarget)}
-        onClose={() => !processingDecision && setApproveTarget(null)}
-        PaperProps={{ sx: { borderRadius: 2, p: 1, border: '1px solid #EAE6DF' } }}
-      >
-        <DialogTitle sx={{ fontFamily: '"Playfair Display", Georgia, serif', fontWeight: 600 }}>
-          Approve Leave Request
-        </DialogTitle>
-        <DialogContent>
-          <DialogContentText sx={{ color: '#4B5563', fontSize: '0.9rem' }}>
-            Approve <strong>{approveTarget?.employee?.firstName} {approveTarget?.employee?.lastName}</strong>'s{' '}
-            <strong>{approveTarget?.leaveType?.name}</strong> request from{' '}
-            <strong>{approveTarget?.startDate}</strong> to <strong>{approveTarget?.endDate}</strong> (
-            {approveTarget?.requestedDays ?? approveTarget?.days ?? 1} working day(s))?
-          </DialogContentText>
-        </DialogContent>
-        <DialogActions sx={{ px: 3, pb: 2 }}>
-          <Button onClick={() => setApproveTarget(null)} disabled={processingDecision} color="inherit">
-            Cancel
-          </Button>
-          <Button
-            onClick={handleConfirmApprove}
-            variant="contained"
-            disabled={processingDecision}
-            sx={{ backgroundColor: '#235A36', '&:hover': { backgroundColor: '#1B462A' } }}
-          >
-            {processingDecision ? 'Approving...' : 'Confirm Approval'}
-          </Button>
-        </DialogActions>
-      </Dialog>
+      {/* Shared Approval & Rejection Confirmation Dialogs */}
+      <ApproveLeaveDialog
+        request={approveTarget}
+        onClose={() => setApproveTarget(null)}
+        onSuccess={handleApproveSuccess}
+        onError={showError}
+      />
 
-      {/* Reject Confirmation Dialog with Mandatory Reason */}
-      <Dialog
-        open={Boolean(rejectTarget)}
-        onClose={() => !processingDecision && setRejectTarget(null)}
-        maxWidth="sm"
-        fullWidth
-        PaperProps={{ sx: { borderRadius: 2, p: 1, border: '1px solid #EAE6DF' } }}
-      >
-        <DialogTitle sx={{ fontFamily: '"Playfair Display", Georgia, serif', fontWeight: 600 }}>
-          Reject Leave Request
-        </DialogTitle>
-        <DialogContent>
-          <DialogContentText sx={{ color: '#4B5563', fontSize: '0.9rem', mb: 2 }}>
-            Provide a clear reason for rejecting{' '}
-            <strong>{rejectTarget?.employee?.firstName} {rejectTarget?.employee?.lastName}</strong>'s leave request (
-            {rejectTarget?.startDate} to {rejectTarget?.endDate}).
-          </DialogContentText>
-          <TextField
-            autoFocus
-            required
-            fullWidth
-            multiline
-            rows={3}
-            label="Rejection Reason"
-            placeholder="e.g., Overlapping team coverage gap during critical sprint milestone..."
-            value={rejectReason}
-            onChange={(e) => {
-              setRejectReason(e.target.value);
-              if (rejectReasonError) setRejectReasonError(null);
-            }}
-            error={Boolean(rejectReasonError)}
-            helperText={rejectReasonError || `${rejectReason.length}/500 characters`}
-            inputProps={{ maxLength: 500 }}
-          />
-        </DialogContent>
-        <DialogActions sx={{ px: 3, pb: 2 }}>
-          <Button onClick={() => setRejectTarget(null)} disabled={processingDecision} color="inherit">
-            Cancel
-          </Button>
-          <Button
-            onClick={handleConfirmReject}
-            variant="contained"
-            color="error"
-            startIcon={<CancelOutlinedIcon fontSize="small" />}
-            disabled={processingDecision}
-            sx={{ backgroundColor: '#8C2D2D', '&:hover': { backgroundColor: '#702323' } }}
-          >
-            {processingDecision ? 'Rejecting...' : 'Confirm Rejection'}
-          </Button>
-        </DialogActions>
-      </Dialog>
+      <RejectLeaveDialog
+        request={rejectTarget}
+        onClose={() => setRejectTarget(null)}
+        onSuccess={handleRejectSuccess}
+        onError={showError}
+      />
     </Box>
   );
 };

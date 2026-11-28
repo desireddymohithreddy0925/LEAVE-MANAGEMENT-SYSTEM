@@ -8,6 +8,7 @@ import ApplyLeave from '../pages/ApplyLeave';
 import MyLeaves from '../pages/MyLeaves';
 import Profile from '../pages/Profile';
 import ManagerDashboard from '../pages/ManagerDashboard';
+import LeaveApprovals from '../pages/LeaveApprovals';
 import Unauthorized from '../pages/Unauthorized';
 import NotFound from '../pages/NotFound';
 
@@ -61,12 +62,21 @@ export const AppRoutes: React.FC = () => {
           }
         />
 
-        {/* Manager Routes */}
+        {/* Manager & Approval Workflow Routes */}
         <Route
           path="manager"
           element={
             <ProtectedRoute allowedRoles={['MANAGER', 'ADMIN']}>
               <ManagerDashboard />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="manager/approvals"
+          element={
+            <ProtectedRoute allowedRoles={['MANAGER', 'HR', 'ADMIN']}>
+              <LeaveApprovals />
             </ProtectedRoute>
           }
         />
