@@ -39,18 +39,42 @@ export interface Department {
   active?: boolean;
 }
 
+export interface DepartmentRequest {
+  name: string;
+}
+
 export interface Employee {
   id: number;
   firstName: string;
   lastName: string;
   employeeCode: string;
   email: string;
-  phone?: string;
+  phone?: string | null;
   status: string;
-  salary?: number;
-  department?: Department;
-  managerId?: number;
-  managerName?: string;
+  salary?: number | null;
+  department?: Department | null;
+  managerId?: number | null;
+  managerName?: string | null;
+}
+
+export interface EmployeeRequest {
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone?: string;
+  employeeCode: string;
+  status: 'ACTIVE' | 'INACTIVE';
+  salary: number;
+  departmentId: number;
+  managerId?: number | null;
+}
+
+export interface ApiErrorResponse {
+  timestamp?: string;
+  status: number;
+  error: string;
+  message: string;
+  errors?: Record<string, string>;
 }
 
 export interface EmployeeProfileUpdate {
@@ -155,6 +179,15 @@ export interface TeamHierarchy {
   directReports: Employee[];
   subordinateTeams: TeamHierarchy[];
   totalTeamSize: number;
+}
+
+export interface DepartmentHierarchy {
+  departmentId: number;
+  departmentName: string;
+  manager?: Employee | null;
+  employees: Employee[];
+  teams: TeamHierarchy[];
+  totalEmployees: number;
 }
 
 export interface Page<T> {

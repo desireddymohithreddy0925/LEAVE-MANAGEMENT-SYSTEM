@@ -19,6 +19,9 @@ import LogoutOutlinedIcon from '@mui/icons-material/LogoutOutlined';
 import AdminPanelSettingsOutlinedIcon from '@mui/icons-material/AdminPanelSettingsOutlined';
 import SupervisorAccountOutlinedIcon from '@mui/icons-material/SupervisorAccountOutlined';
 import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined';
+import PeopleOutlineOutlinedIcon from '@mui/icons-material/PeopleOutlineOutlined';
+import BusinessOutlinedIcon from '@mui/icons-material/BusinessOutlined';
+import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 
@@ -36,12 +39,14 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onClose }) => {
 
   const canAccessManager = hasAnyRole(['MANAGER', 'ADMIN']);
   const canApproveLeaves = hasAnyRole(['MANAGER', 'HR', 'ADMIN']);
+  const canViewOrganization = hasAnyRole(['ADMIN', 'HR', 'MANAGER']);
 
   const navItems = [
     { text: 'Overview', path: '/dashboard', icon: <DashboardOutlinedIcon /> },
     { text: 'Apply for Leave', path: '/apply-leave', icon: <EventAvailableOutlinedIcon /> },
     { text: 'My Leave History', path: '/my-leaves', icon: <HistoryOutlinedIcon /> },
     { text: 'My Profile', path: '/profile', icon: <PersonOutlineOutlinedIcon /> },
+    { text: 'Org Hierarchy', path: '/hierarchy', icon: <AccountTreeOutlinedIcon /> },
   ];
 
   const managementItems = [
@@ -50,6 +55,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onClose }) => {
       : []),
     ...(canApproveLeaves
       ? [{ text: 'Leave Approvals', path: '/manager/approvals', icon: <FactCheckOutlinedIcon /> }]
+      : []),
+    ...(canViewOrganization
+      ? [
+          { text: 'Employees', path: '/employees', icon: <PeopleOutlineOutlinedIcon /> },
+          { text: 'Departments', path: '/departments', icon: <BusinessOutlinedIcon /> },
+        ]
       : []),
   ];
 

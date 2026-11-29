@@ -9,6 +9,9 @@ import MyLeaves from '../pages/MyLeaves';
 import Profile from '../pages/Profile';
 import ManagerDashboard from '../pages/ManagerDashboard';
 import LeaveApprovals from '../pages/LeaveApprovals';
+import EmployeeManagement from '../pages/EmployeeManagement';
+import DepartmentManagement from '../pages/DepartmentManagement';
+import OrgHierarchy from '../pages/OrgHierarchy';
 import Unauthorized from '../pages/Unauthorized';
 import NotFound from '../pages/NotFound';
 
@@ -77,6 +80,34 @@ export const AppRoutes: React.FC = () => {
           element={
             <ProtectedRoute allowedRoles={['MANAGER', 'HR', 'ADMIN']}>
               <LeaveApprovals />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Employee, Department & Hierarchy Modules */}
+        <Route
+          path="employees"
+          element={
+            <ProtectedRoute allowedRoles={['ADMIN', 'HR', 'MANAGER']}>
+              <EmployeeManagement />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="departments"
+          element={
+            <ProtectedRoute allowedRoles={['ADMIN', 'HR', 'MANAGER']}>
+              <DepartmentManagement />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="hierarchy"
+          element={
+            <ProtectedRoute allowedRoles={['EMPLOYEE', 'MANAGER', 'HR', 'ADMIN']}>
+              <OrgHierarchy />
             </ProtectedRoute>
           }
         />
