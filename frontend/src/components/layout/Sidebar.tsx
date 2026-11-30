@@ -22,6 +22,10 @@ import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined';
 import PeopleOutlineOutlinedIcon from '@mui/icons-material/PeopleOutlineOutlined';
 import BusinessOutlinedIcon from '@mui/icons-material/BusinessOutlined';
 import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';
+import ShieldOutlinedIcon from '@mui/icons-material/ShieldOutlined';
+import CategoryOutlinedIcon from '@mui/icons-material/CategoryOutlined';
+import AccountBalanceWalletOutlinedIcon from '@mui/icons-material/AccountBalanceWalletOutlined';
+import SecurityOutlinedIcon from '@mui/icons-material/SecurityOutlined';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 
@@ -40,6 +44,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onClose }) => {
   const canAccessManager = hasAnyRole(['MANAGER', 'ADMIN']);
   const canApproveLeaves = hasAnyRole(['MANAGER', 'HR', 'ADMIN']);
   const canViewOrganization = hasAnyRole(['ADMIN', 'HR', 'MANAGER']);
+  const canManageLeaveConfig = hasAnyRole(['ADMIN', 'HR']);
+  const isAdminUser = hasAnyRole(['ADMIN']);
 
   const navItems = [
     { text: 'Overview', path: '/dashboard', icon: <DashboardOutlinedIcon /> },
@@ -60,6 +66,31 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onClose }) => {
       ? [
           { text: 'Employees', path: '/employees', icon: <PeopleOutlineOutlinedIcon /> },
           { text: 'Departments', path: '/departments', icon: <BusinessOutlinedIcon /> },
+        ]
+      : []),
+  ];
+
+  const adminItems = [
+    ...(isAdminUser
+      ? [{ text: 'Admin Dashboard', path: '/admin', icon: <ShieldOutlinedIcon /> }]
+      : []),
+    ...(canManageLeaveConfig
+      ? [
+          { text: 'Leave Types', path: '/admin/leave-types', icon: <CategoryOutlinedIcon /> },
+          {
+            text: 'Leave Balances',
+            path: '/admin/leave-balances',
+            icon: <AccountBalanceWalletOutlinedIcon />,
+          },
+        ]
+      : []),
+    ...(isAdminUser
+      ? [
+          {
+            text: 'Roles & Permissions',
+            path: '/admin/roles-permissions',
+            icon: <SecurityOutlinedIcon />,
+          },
         ]
       : []),
   ];
@@ -146,7 +177,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onClose }) => {
       <Divider sx={{ borderColor: '#EAE6DF' }} />
 
       {/* Main Navigation List */}
-      <List sx={{ px: 1.5, py: 2.5, flexGrow: 1 }}>
+      <List sx={{ px: 1.5, py: 2.5, flexGrow: 1, overflowY: 'auto' }}>
         {navItems.map(renderNavItem)}
 
         {managementItems.length > 0 && (
@@ -168,6 +199,28 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onClose }) => {
               Management
             </Typography>
             {managementItems.map(renderNavItem)}
+          </>
+        )}
+
+        {adminItems.length > 0 && (
+          <>
+            <Divider sx={{ my: 1.5, borderColor: '#EAE6DF' }} />
+            <Typography
+              variant="caption"
+              sx={{
+                px: 1.5,
+                pb: 0.75,
+                display: 'block',
+                color: '#B8976C',
+                fontWeight: 700,
+                fontSize: '0.675rem',
+                letterSpacing: '0.12em',
+                textTransform: 'uppercase',
+              }}
+            >
+              Administration
+            </Typography>
+            {adminItems.map(renderNavItem)}
           </>
         )}
       </List>

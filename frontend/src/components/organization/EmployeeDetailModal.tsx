@@ -61,6 +61,7 @@ const AVAILABLE_ROLES: { value: RoleType; label: string }[] = [
   { value: 'MANAGER', label: 'MANAGER — Team Oversight & Level-1 Approval' },
   { value: 'HR', label: 'HR — People Operations & Dual Approval' },
   { value: 'ADMIN', label: 'ADMIN — Full System & Role Administration' },
+  { value: 'SECURITY_OFFICER', label: 'SECURITY_OFFICER — Security Audit & Incident Triage' },
 ];
 
 export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({

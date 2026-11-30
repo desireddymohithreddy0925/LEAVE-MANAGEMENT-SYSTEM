@@ -12,6 +12,10 @@ import LeaveApprovals from '../pages/LeaveApprovals';
 import EmployeeManagement from '../pages/EmployeeManagement';
 import DepartmentManagement from '../pages/DepartmentManagement';
 import OrgHierarchy from '../pages/OrgHierarchy';
+import AdminDashboard from '../pages/AdminDashboard';
+import LeaveTypeManagement from '../pages/LeaveTypeManagement';
+import LeaveBalanceManagement from '../pages/LeaveBalanceManagement';
+import RolesPermissions from '../pages/RolesPermissions';
 import Unauthorized from '../pages/Unauthorized';
 import NotFound from '../pages/NotFound';
 
@@ -108,6 +112,43 @@ export const AppRoutes: React.FC = () => {
           element={
             <ProtectedRoute allowedRoles={['EMPLOYEE', 'MANAGER', 'HR', 'ADMIN']}>
               <OrgHierarchy />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Leave Policies, Balances & Administration Modules */}
+        <Route
+          path="admin"
+          element={
+            <ProtectedRoute allowedRoles={['ADMIN']}>
+              <AdminDashboard />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="admin/leave-types"
+          element={
+            <ProtectedRoute allowedRoles={['ADMIN', 'HR']}>
+              <LeaveTypeManagement />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="admin/leave-balances"
+          element={
+            <ProtectedRoute allowedRoles={['ADMIN', 'HR']}>
+              <LeaveBalanceManagement />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="admin/roles-permissions"
+          element={
+            <ProtectedRoute allowedRoles={['ADMIN']}>
+              <RolesPermissions />
             </ProtectedRoute>
           }
         />

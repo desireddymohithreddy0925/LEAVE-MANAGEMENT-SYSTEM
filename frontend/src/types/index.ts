@@ -1,8 +1,15 @@
-export type RoleType = 'ADMIN' | 'HR' | 'MANAGER' | 'EMPLOYEE';
+export type RoleType = 'ADMIN' | 'HR' | 'MANAGER' | 'EMPLOYEE' | 'SECURITY_OFFICER';
 
 export interface Role {
   id: number;
   name: string;
+}
+
+export interface Permission {
+  id: number;
+  name: string;
+  description?: string;
+  active: boolean;
 }
 
 export interface User {
@@ -96,8 +103,15 @@ export interface LeaveType {
   active: boolean;
 }
 
+export interface LeaveTypeRequest {
+  name: string;
+  description?: string;
+  defaultDays: number;
+}
+
 export interface LeaveBalance {
   id: number;
+  employee?: Employee;
   leaveType: LeaveType;
   year: number;
   total?: number;
@@ -106,6 +120,14 @@ export interface LeaveBalance {
   totalDays?: number;
   usedDays?: number;
   availableDays?: number;
+}
+
+export interface LeaveBalanceRequest {
+  employeeId?: number;
+  leaveTypeId?: number;
+  year?: number;
+  total?: number;
+  available?: number;
 }
 
 export type LeaveStatus = 'PENDING' | 'PARTIALLY_APPROVED' | 'APPROVED' | 'REJECTED' | 'CANCELLED';
@@ -196,4 +218,91 @@ export interface Page<T> {
   totalPages: number;
   number: number;
   size: number;
+}
+
+export interface UserAccount {
+  id: number;
+  email: string;
+  active: boolean;
+  roles: Role[];
+  accountNonLocked: boolean;
+  failedLoginAttempts: number;
+  lockExpiresAt?: string | null;
+  lastLoginAt?: string | null;
+  lastLoginIp?: string | null;
+  loginCount?: number;
+}
+
+export interface AuditLogEntry {
+  id: number;
+  userId?: number;
+  userEmail?: string;
+  action: string;
+  entityType: string;
+  entityId?: number;
+  oldValue?: string | null;
+  newValue?: string | null;
+  ipAddress?: string | null;
+  timestamp: string;
+}
+
+export interface AuthorizationAuditEntry {
+  id: number;
+  userId?: number;
+  email?: string;
+  action: string;
+  resource?: string;
+  permissionRequired?: string;
+  decision: string;
+  reason?: string;
+  ipAddress?: string;
+  timestamp: string;
+}
+
+export type SecurityEventSeverity = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+export type SecurityEventStatus = 'OPEN' | 'INVESTIGATING' | 'RESOLVED' | 'FALSE_POSITIVE';
+
+export interface SecurityEventEntry {
+  id: number;
+  eventType: string;
+  severity: SecurityEventSeverity;
+  status: SecurityEventStatus;
+  userId?: number;
+  userEmail?: string;
+  email?: string;
+  ipAddress?: string;
+  resource?: string;
+  threatScore?: number;
+  threatReason?: string;
+  resolutionNotes?: string;
+  resolvedByEmail?: string;
+  resolvedAt?: string;
+  details?: string;
+  createdAt: string;
+}
+
+export interface SecurityEventSummary {
+  totalEvents: number;
+  openCount: number;
+  investigatingCount: number;
+  resolvedCount: number;
+  falsePositiveCount: number;
+  lowSeverityCount: number;
+  mediumSeverityCount: number;
+  highSeverityCount: number;
+  criticalSeverityCount: number;
+  unresolvedHighRiskCount: number;
+  resolutionRatePercentage: number;
+  eventsByType?: Record<string, number>;
+}
+
+export interface LoginHistoryEntry {
+  id: number;
+  userId?: number;
+  userEmail?: string;
+  loginTime: string;
+  ipAddress?: string;
+  userAgent?: string;
+  status: string;
+  failureReason?: string;
 }
