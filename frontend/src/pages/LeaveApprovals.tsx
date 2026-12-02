@@ -63,7 +63,7 @@ interface RecentBalanceUpdateBanner {
 }
 
 export const LeaveApprovals: React.FC = () => {
-  const { employee: currentEmployee, hasAnyRole } = useAuth();
+  const { employee: currentEmployee, isAdmin, isHR, isManager } = useAuth();
   const { showSuccess, showError } = useNotification();
 
   // Team leave requests data
@@ -89,7 +89,9 @@ export const LeaveApprovals: React.FC = () => {
   // Contextual banner displaying verified balance update immediately after approval
   const [balanceUpdateBanner, setBalanceUpdateBanner] = useState<RecentBalanceUpdateBanner | null>(null);
 
-  const isManagerOrAdmin = hasAnyRole(['MANAGER', 'ADMIN']);
+  // Organization approvers (HR / ADMIN) query organization-wide leaves (LEAVE_VIEW_ALL);
+  // scoped team managers without global view query their direct team endpoint.
+  const useOrganizationQueue = isHR || isAdmin || !isManager;
 
   const fetchTeamRequests = useCallback(
     async (isRefresh = false) => {
@@ -99,11 +101,11 @@ export const LeaveApprovals: React.FC = () => {
 
       try {
         let fetched: LeaveRequest[] = [];
-        if (isManagerOrAdmin) {
+        if (!useOrganizationQueue) {
           const res = await apiClient.get<LeaveRequest[]>('/api/managers/me/leave-requests');
           fetched = res.data || [];
         } else {
-          // HR global approvers without LEAVE_VIEW_TEAM fetch organization-wide queue
+          // Global approvers (HR / ADMIN) fetch organization-wide queue via LEAVE_VIEW_ALL
           const res = await apiClient.get<Page<LeaveRequest>>('/api/leave-requests', {
             params: { page: 0, size: 100, sort: 'appliedAt,desc' },
           });
@@ -128,7 +130,7 @@ export const LeaveApprovals: React.FC = () => {
         setRefreshing(false);
       }
     },
-    [isManagerOrAdmin, requests.length, showSuccess]
+    [useOrganizationQueue, requests.length, showSuccess]
   );
 
   useEffect(() => {

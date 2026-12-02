@@ -16,7 +16,7 @@ export const MainLayout: React.FC = () => {
   };
 
   return (
-    <Box sx={{ display: 'flex', minHeight: '100vh', backgroundColor: '#F8F9FA' }}>
+    <Box sx={{ display: 'flex', minHeight: '100vh', backgroundColor: '#FAF9F6', overflowX: 'hidden' }}>
       {/* Sidebar Navigation Drawer */}
       <Sidebar mobileOpen={mobileOpen} onClose={handleCloseSidebar} />
 
@@ -26,7 +26,8 @@ export const MainLayout: React.FC = () => {
           flexGrow: 1,
           display: 'flex',
           flexDirection: 'column',
-          width: { md: `calc(100% - ${SIDEBAR_WIDTH}px)` },
+          width: { xs: '100%', md: `calc(100% - ${SIDEBAR_WIDTH}px)` },
+          minWidth: 0,
           minHeight: '100vh',
         }}
       >

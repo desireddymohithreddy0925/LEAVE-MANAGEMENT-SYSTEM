@@ -48,13 +48,22 @@ export class ErrorBoundary extends Component<Props, State> {
               textAlign: 'center',
               backgroundColor: '#FFFFFF',
               border: '1px solid #E5E7EB',
-              borderRadius: 3,
+              borderRadius: 2,
+              borderTop: '4px solid #8C2D2D',
             }}
           >
-            <Typography variant="h6" sx={{ color: '#944242', mb: 1, fontWeight: 600 }}>
+            <Typography
+              variant="h6"
+              sx={{
+                fontFamily: '"Playfair Display", Georgia, serif',
+                color: '#8C2D2D',
+                mb: 1,
+                fontWeight: 600,
+              }}
+            >
               Something unexpected happened
             </Typography>
-            <Typography variant="body2" sx={{ color: '#718096', mb: 3 }}>
+            <Typography variant="body2" sx={{ color: '#6B7280', mb: 3 }}>
               {this.state.error?.message ||
                 'An error occurred while rendering this page. Please try refreshing or returning to the dashboard.'}
             </Typography>
@@ -63,8 +72,9 @@ export class ErrorBoundary extends Component<Props, State> {
               startIcon={<RefreshIcon />}
               onClick={this.handleReset}
               sx={{
-                backgroundColor: '#39424E',
-                '&:hover': { backgroundColor: '#2D3748' },
+                backgroundColor: '#111315',
+                color: '#FAF9F6',
+                '&:hover': { backgroundColor: '#23272C' },
               }}
             >
               Refresh Application

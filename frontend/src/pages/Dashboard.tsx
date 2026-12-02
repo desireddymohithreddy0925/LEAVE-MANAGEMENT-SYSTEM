@@ -23,6 +23,7 @@ import {
   DialogContentText,
   DialogActions,
   Stack,
+  Alert,
 } from '@mui/material';
 import EventAvailableOutlinedIcon from '@mui/icons-material/EventAvailableOutlined';
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
@@ -31,31 +32,20 @@ import DateRangeOutlinedIcon from '@mui/icons-material/DateRangeOutlined';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import AddIcon from '@mui/icons-material/Add';
 import RefreshOutlinedIcon from '@mui/icons-material/RefreshOutlined';
-import CelebrationOutlinedIcon from '@mui/icons-material/CelebrationOutlined';
+import CategoryOutlinedIcon from '@mui/icons-material/CategoryOutlined';
 import BeachAccessOutlinedIcon from '@mui/icons-material/BeachAccessOutlined';
 import CancelOutlinedIcon from '@mui/icons-material/CancelOutlined';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
+import { AxiosError } from 'axios';
 import { useNavigate } from 'react-router-dom';
 import apiClient from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useNotification } from '../context/NotificationContext';
-import { LeaveBalance, LeaveRequest, Page, Holiday } from '../types';
+import { LeaveBalance, LeaveRequest, LeaveType, Page } from '../types';
+import { parseApiError } from '../utils/organizationUtils';
 import LoadingSpinner from '../components/common/LoadingSpinner';
 import PageHeader from '../components/common/PageHeader';
-
-// Standard official corporate and statutory holidays
-const CORPORATE_HOLIDAYS: Holiday[] = [
-  { id: 1, name: 'New Year’s Day', date: '2027-01-01', dayOfWeek: 'Friday', type: 'STATUTORY', description: 'Federal & Company Holiday' },
-  { id: 2, name: 'Martin Luther King Jr. Day', date: '2027-01-18', dayOfWeek: 'Monday', type: 'STATUTORY', description: 'Public Holiday' },
-  { id: 3, name: 'Memorial Day', date: '2027-05-31', dayOfWeek: 'Monday', type: 'STATUTORY', description: 'Federal Holiday' },
-  { id: 4, name: 'Juneteenth National Independence Day', date: '2027-06-19', dayOfWeek: 'Saturday', type: 'STATUTORY', description: 'Public Holiday' },
-  { id: 5, name: 'Independence Day', date: '2027-07-04', dayOfWeek: 'Sunday', type: 'STATUTORY', description: 'National Holiday' },
-  { id: 6, name: 'Labor Day', date: '2027-09-06', dayOfWeek: 'Monday', type: 'STATUTORY', description: 'Federal Holiday' },
-  { id: 7, name: 'Thanksgiving Day', date: '2026-11-26', dayOfWeek: 'Thursday', type: 'STATUTORY', description: 'National Holiday' },
-  { id: 8, name: 'Day After Thanksgiving', date: '2026-11-27', dayOfWeek: 'Friday', type: 'COMPANY', description: 'Corporate Floating Holiday' },
-  { id: 9, name: 'Christmas Eve (Half Day)', date: '2026-12-24', dayOfWeek: 'Thursday', type: 'COMPANY', description: 'Company Holiday' },
-  { id: 10, name: 'Christmas Day', date: '2026-12-25', dayOfWeek: 'Friday', type: 'STATUTORY', description: 'Federal & Company Holiday' },
-];
+import LeaveStatusChip from '../components/common/LeaveStatusChip';
 
 export const Dashboard: React.FC = () => {
   const navigate = useNavigate();
@@ -64,8 +54,10 @@ export const Dashboard: React.FC = () => {
 
   const [balances, setBalances] = useState<LeaveBalance[]>([]);
   const [recentLeaves, setRecentLeaves] = useState<LeaveRequest[]>([]);
+  const [leavePolicies, setLeavePolicies] = useState<LeaveType[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   // Cancellation dialog state
   const [cancelTargetId, setCancelTargetId] = useState<number | null>(null);
@@ -73,30 +65,48 @@ export const Dashboard: React.FC = () => {
 
   const loadDashboardData = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
+    setErrorMsg(null);
     try {
       const currentYear = new Date().getFullYear();
-      const [balancesRes, leavesRes] = await Promise.all([
+      const [balancesRes, leavesRes, typesRes] = await Promise.all([
         apiClient
           .get<LeaveBalance[]>('/api/leave-balances/me', { params: { year: currentYear } })
-          .catch(async () => {
-            // Fallback without year parameter if year-specific query has no seeded balance
-            return apiClient.get<LeaveBalance[]>('/api/leave-balances/me').catch(() => ({ data: [] }));
+          .catch(async (err: AxiosError) => {
+            if (err.response?.status === 400 || err.response?.status === 404) {
+              return apiClient.get<LeaveBalance[]>('/api/leave-balances/me').catch((nestedErr: AxiosError) => {
+                if (nestedErr.response?.status === 404) return { data: [] as LeaveBalance[] };
+                throw nestedErr;
+              });
+            }
+            throw err;
           }),
         apiClient
           .get<Page<LeaveRequest>>('/api/leave-requests/me?page=0&size=10&sort=appliedAt,desc')
-          .catch(async () => {
-            // Fallback without sort if appliedAt is null in some legacy records
-            return apiClient.get<Page<LeaveRequest>>('/api/leave-requests/me?page=0&size=10').catch(() => ({
-              data: { content: [] as LeaveRequest[], totalElements: 0, totalPages: 0, number: 0, size: 10 },
-            }));
+          .catch(async (err: AxiosError) => {
+            if (err.response?.status === 400) {
+              return apiClient.get<Page<LeaveRequest>>('/api/leave-requests/me?page=0&size=10');
+            }
+            if (err.response?.status === 404) {
+              return {
+                data: { content: [] as LeaveRequest[], totalElements: 0, totalPages: 0, number: 0, size: 10 },
+              };
+            }
+            throw err;
           }),
+        apiClient.get<LeaveType[]>('/api/leave-types?active=true'),
       ]);
 
       setBalances(balancesRes.data || []);
       setRecentLeaves(leavesRes.data?.content || []);
+      setLeavePolicies(typesRes.data || []);
       if (isRefresh) showSuccess('Dashboard refreshed with latest data');
-    } catch {
-      showError('Unable to load real-time leave data. Please verify your connection.');
+    } catch (err) {
+      const parsed = parseApiError(
+        err,
+        'Unable to connect to leave management services. Please check your network connection and retry.'
+      );
+      setErrorMsg(parsed.message);
+      showError(parsed.message);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -136,14 +146,21 @@ export const Dashboard: React.FC = () => {
       .sort((a, b) => a.startDate.localeCompare(b.startDate));
   }, [recentLeaves]);
 
-  // Upcoming statutory & company holidays sorted by date
-  const upcomingHolidays = useMemo(() => {
-    const todayStr = new Date().toISOString().split('T')[0];
-    return CORPORATE_HOLIDAYS
-      .filter((h) => h.date >= todayStr)
-      .sort((a, b) => a.date.localeCompare(b.date))
-      .slice(0, 4);
-  }, []);
+  const greetingName = employee
+    ? `${employee.firstName}`
+    : user?.email?.split('@')[0] || 'Colleague';
+
+  const formatDaysUntil = (dateStr: string): string => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const target = new Date(dateStr);
+    target.setHours(0, 0, 0, 0);
+    const diffTime = target.getTime() - today.getTime();
+    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    if (diffDays === 0) return 'Today';
+    if (diffDays === 1) return 'Tomorrow';
+    return `In ${diffDays} days`;
+  };
 
   // Handle cancel leave request
   const handleOpenCancelDialog = (id: number) => {
@@ -163,90 +180,11 @@ export const Dashboard: React.FC = () => {
       handleCloseCancelDialog();
       await loadDashboardData();
     } catch (err: unknown) {
-      const axiosErr = err as { response?: { data?: { message?: string } } };
-      showError(axiosErr.response?.data?.message || 'Failed to cancel leave request.');
+      const parsed = parseApiError(err, 'Failed to cancel leave request.');
+      showError(parsed.message);
     } finally {
       setCancelling(false);
     }
-  };
-
-  const greetingName = employee
-    ? `${employee.firstName}`
-    : user?.email?.split('@')[0] || 'Colleague';
-
-  const getStatusChip = (status: string) => {
-    switch (status) {
-      case 'APPROVED':
-        return (
-          <Chip
-            size="small"
-            label="Approved"
-            sx={{
-              backgroundColor: '#EBF5EE',
-              color: '#235A36',
-              border: '1px solid #D1E8D7',
-              fontWeight: 600,
-              fontSize: '0.725rem',
-            }}
-          />
-        );
-      case 'PENDING':
-        return (
-          <Chip
-            size="small"
-            label="Pending"
-            sx={{
-              backgroundColor: '#FDF8EB',
-              color: '#8C6B1C',
-              border: '1px solid #F4E3B8',
-              fontWeight: 600,
-              fontSize: '0.725rem',
-            }}
-          />
-        );
-      case 'REJECTED':
-        return (
-          <Chip
-            size="small"
-            label="Rejected"
-            sx={{
-              backgroundColor: '#FAF0F0',
-              color: '#8C2D2D',
-              border: '1px solid #ECCACA',
-              fontWeight: 600,
-              fontSize: '0.725rem',
-            }}
-          />
-        );
-      case 'CANCELLED':
-        return (
-          <Chip
-            size="small"
-            label="Cancelled"
-            sx={{
-              backgroundColor: '#F3F4F6',
-              color: '#4B5563',
-              border: '1px solid #E5E7EB',
-              fontWeight: 600,
-              fontSize: '0.725rem',
-            }}
-          />
-        );
-      default:
-        return <Chip size="small" label={status} />;
-    }
-  };
-
-  const formatDaysUntil = (dateStr: string): string => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const target = new Date(dateStr);
-    target.setHours(0, 0, 0, 0);
-    const diffTime = target.getTime() - today.getTime();
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-    if (diffDays === 0) return 'Today';
-    if (diffDays === 1) return 'Tomorrow';
-    return `In ${diffDays} days`;
   };
 
   if (loading) {
@@ -259,7 +197,7 @@ export const Dashboard: React.FC = () => {
       <PageHeader
         category="EMPLOYEE DASHBOARD"
         title={`Welcome back, ${greetingName}`}
-        subtitle="Review your annual quotas, track pending approvals, plan upcoming vacations, and check statutory holidays."
+        subtitle="Review your annual quotas, track approval status, plan time off, and inspect active organizational leave policies."
         action={
           <Stack direction="row" spacing={1.5} alignItems="center">
             <Tooltip title="Refresh real-time data">
@@ -302,6 +240,21 @@ export const Dashboard: React.FC = () => {
           </Stack>
         }
       />
+
+      {/* API / Network Error Recovery Banner */}
+      {errorMsg && (
+        <Alert
+          severity="error"
+          sx={{ mb: 3, borderRadius: '10px' }}
+          action={
+            <Button color="inherit" size="small" onClick={() => loadDashboardData(true)}>
+              Retry
+            </Button>
+          }
+        >
+          {errorMsg}
+        </Alert>
+      )}
 
       {/* 4 Summary Highlight Cards (Responsive Grid: xs=12, sm=6, md=3) */}
       <Grid container spacing={2.5} sx={{ mb: 4 }}>
@@ -618,9 +571,9 @@ export const Dashboard: React.FC = () => {
         </Grid>
       </Box>
 
-      {/* Two-Column Responsive Section: Upcoming Holidays & Upcoming Approved Leaves */}
+      {/* Two-Column Responsive Section: Active Leave Policies & Upcoming Approved Leaves */}
       <Grid container spacing={3} sx={{ mb: 4.5 }}>
-        {/* Left Column: Upcoming Corporate & Public Holidays */}
+        {/* Left Column: Active Organizational Leave Policies (from GET /api/leave-types?active=true) */}
         <Grid item xs={12} md={6}>
           <Card
             sx={{
@@ -631,13 +584,13 @@ export const Dashboard: React.FC = () => {
             }}
           >
             <Box sx={{ p: 2.5, pb: 2, borderBottom: '1px solid #EAE6DF', display: 'flex', alignItems: 'center', gap: 1.5 }}>
-              <CelebrationOutlinedIcon sx={{ color: '#B8976C', fontSize: 24 }} />
+              <CategoryOutlinedIcon sx={{ color: '#B8976C', fontSize: 24 }} />
               <Box>
                 <Typography
                   variant="subtitle2"
                   sx={{ color: '#B8976C', letterSpacing: '0.12em', fontWeight: 600, fontSize: '0.725rem' }}
                 >
-                  CALENDAR SCHEDULE
+                  LEAVE POLICIES
                 </Typography>
                 <Typography
                   variant="h6"
@@ -647,67 +600,65 @@ export const Dashboard: React.FC = () => {
                     color: '#16181B',
                   }}
                 >
-                  Upcoming Public & Company Holidays
+                  Active Organizational Leave Types
                 </Typography>
               </Box>
             </Box>
 
             <Box sx={{ p: 2.5 }}>
-              <Stack spacing={1.5}>
-                {upcomingHolidays.map((holiday) => (
-                  <Box
-                    key={holiday.id}
-                    sx={{
-                      p: 1.5,
-                      borderRadius: 1.5,
-                      backgroundColor: '#FAF9F6',
-                      border: '1px solid #EAE6DF',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      transition: 'background-color 0.2s',
-                      '&:hover': { backgroundColor: '#F5F3ED' },
-                    }}
-                  >
-                    <Box>
-                      <Typography variant="body2" sx={{ fontWeight: 600, color: '#16181B' }}>
-                        {holiday.name}
-                      </Typography>
-                      <Typography variant="caption" sx={{ color: '#6B7280' }}>
-                        {holiday.dayOfWeek} · {holiday.date}
-                      </Typography>
-                    </Box>
-                    <Stack direction="row" spacing={1} alignItems="center">
+              {leavePolicies.length === 0 ? (
+                <Box sx={{ textAlign: 'center', py: 4 }}>
+                  <InfoOutlinedIcon sx={{ color: '#D4CEBE', fontSize: 34, mb: 1 }} />
+                  <Typography variant="body2" sx={{ fontWeight: 600, color: '#16181B' }}>
+                    No active leave policies found
+                  </Typography>
+                  <Typography variant="caption" sx={{ color: '#6B7280', display: 'block', mt: 0.5 }}>
+                    HR or Administration must enable leave policies before applications can be submitted.
+                  </Typography>
+                </Box>
+              ) : (
+                <Stack spacing={1.5}>
+                  {leavePolicies.slice(0, 5).map((policy) => (
+                    <Box
+                      key={policy.id}
+                      sx={{
+                        p: 1.5,
+                        borderRadius: 1.5,
+                        backgroundColor: '#FAF9F6',
+                        border: '1px solid #EAE6DF',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 1.5,
+                        transition: 'background-color 0.2s',
+                        '&:hover': { backgroundColor: '#F5F3ED' },
+                      }}
+                    >
+                      <Box sx={{ minWidth: 0 }}>
+                        <Typography variant="body2" sx={{ fontWeight: 600, color: '#16181B' }}>
+                          {policy.name}
+                        </Typography>
+                        <Typography variant="caption" sx={{ color: '#6B7280', display: 'block' }} noWrap>
+                          {policy.description || 'Standard corporate leave policy'}
+                        </Typography>
+                      </Box>
                       <Chip
-                        label={holiday.type}
-                        size="small"
-                        sx={{
-                          fontSize: '0.675rem',
-                          height: 20,
-                          backgroundColor: holiday.type === 'STATUTORY' ? '#EBF5EE' : '#F1F5F9',
-                          color: holiday.type === 'STATUTORY' ? '#235A36' : '#334155',
-                          fontWeight: 600,
-                        }}
-                      />
-                      <Chip
-                        label={formatDaysUntil(holiday.date)}
+                        label={`${policy.defaultDays}d / yr`}
                         size="small"
                         variant="outlined"
                         sx={{
-                          fontSize: '0.675rem',
-                          height: 20,
+                          fontSize: '0.7rem',
+                          height: 22,
                           borderColor: '#D4CEBE',
                           color: '#8C6E45',
+                          fontWeight: 600,
+                          flexShrink: 0,
                         }}
                       />
-                    </Stack>
-                  </Box>
-                ))}
-              </Stack>
-
-              <Typography variant="caption" sx={{ color: '#9CA3AF', display: 'block', mt: 2, textAlign: 'center' }}>
-                Note: Official holidays do not decrement your annual leave balance quota.
-              </Typography>
+                    </Box>
+                  ))}
+                </Stack>
+              )}
             </Box>
           </Card>
         </Grid>
@@ -949,7 +900,9 @@ export const Dashboard: React.FC = () => {
                       >
                         {leave.reason || '-'}
                       </TableCell>
-                      <TableCell>{getStatusChip(leave.status)}</TableCell>
+                      <TableCell>
+                        <LeaveStatusChip status={leave.status} />
+                      </TableCell>
                       <TableCell align="right">
                         {isPending ? (
                           <Button

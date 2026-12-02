@@ -1,5 +1,5 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
-import { AuthResponse } from '../types';
+import { AuthResponse, User } from '../types';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080';
 
@@ -11,32 +11,141 @@ export const apiClient = axios.create({
   timeout: 15000,
 });
 
-// Storage keys
-export const ACCESS_TOKEN_KEY = 'access_token';
-export const REFRESH_TOKEN_KEY = 'refresh_token';
-export const USER_DATA_KEY = 'user_data';
+// Ephemeral tab-scoped sessionStorage keys (NO sensitive tokens in localStorage)
+const SESSION_REFRESH_TOKEN_KEY = 'lms_session_refresh_token';
+const SESSION_USER_DATA_KEY = 'lms_session_user_data';
+const LEGACY_LOCAL_KEYS = ['access_token', 'refresh_token', 'user_data'];
 
-// Helper storage utilities
-export const getStoredAccessToken = (): string | null => localStorage.getItem(ACCESS_TOKEN_KEY);
-export const getStoredRefreshToken = (): string | null => localStorage.getItem(REFRESH_TOKEN_KEY);
+// Short-lived JWT Access Token is held strictly in JavaScript module memory (RAM)
+let inMemoryAccessToken: string | null = null;
 
-export const setAuthSession = (accessToken: string, refreshToken?: string, userData?: unknown): void => {
-  localStorage.setItem(ACCESS_TOKEN_KEY, accessToken);
-  if (refreshToken) {
-    localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
+// Single-flight promise prevents concurrent/StrictMode double-refresh on rotating refresh tokens
+let refreshPromise: Promise<string> | null = null;
+
+type SessionListener = () => void;
+const sessionListeners = new Set<SessionListener>();
+
+const notifySessionListeners = (): void => {
+  sessionListeners.forEach((listener) => listener());
+};
+
+export const subscribeToAuthSession = (listener: SessionListener): (() => void) => {
+  sessionListeners.add(listener);
+  return () => {
+    sessionListeners.delete(listener);
+  };
+};
+
+const scrubLegacyLocalStorage = (): void => {
+  try {
+    LEGACY_LOCAL_KEYS.forEach((key) => window.localStorage.removeItem(key));
+  } catch {
+    // Ignore storage access errors in restricted browsing contexts
   }
-  if (userData) {
-    localStorage.setItem(USER_DATA_KEY, typeof userData === 'string' ? userData : JSON.stringify(userData));
+};
+
+// Scrub any previously persisted localStorage credentials immediately on module load
+scrubLegacyLocalStorage();
+
+export const getStoredAccessToken = (): string | null => inMemoryAccessToken;
+
+export const getStoredRefreshToken = (): string | null => {
+  try {
+    return window.sessionStorage.getItem(SESSION_REFRESH_TOKEN_KEY);
+  } catch {
+    return null;
   }
+};
+
+export const getStoredUser = (): User | null => {
+  try {
+    const raw = window.sessionStorage.getItem(SESSION_USER_DATA_KEY);
+    return raw ? (JSON.parse(raw) as User) : null;
+  } catch {
+    return null;
+  }
+};
+
+export const setAuthSession = (
+  accessToken: string,
+  refreshToken?: string,
+  userData?: unknown
+): void => {
+  scrubLegacyLocalStorage();
+  inMemoryAccessToken = accessToken;
+
+  try {
+    if (refreshToken) {
+      window.sessionStorage.setItem(SESSION_REFRESH_TOKEN_KEY, refreshToken);
+    }
+    if (userData) {
+      window.sessionStorage.setItem(
+        SESSION_USER_DATA_KEY,
+        typeof userData === 'string' ? userData : JSON.stringify(userData)
+      );
+    }
+  } catch {
+    // Fallback gracefully if sessionStorage is unavailable; access token remains in memory
+  }
+
+  notifySessionListeners();
 };
 
 export const clearAuthSession = (): void => {
-  localStorage.removeItem(ACCESS_TOKEN_KEY);
-  localStorage.removeItem(REFRESH_TOKEN_KEY);
-  localStorage.removeItem(USER_DATA_KEY);
+  inMemoryAccessToken = null;
+  scrubLegacyLocalStorage();
+  try {
+    window.sessionStorage.removeItem(SESSION_REFRESH_TOKEN_KEY);
+    window.sessionStorage.removeItem(SESSION_USER_DATA_KEY);
+  } catch {
+    // Ignore storage cleanup errors
+  }
+  notifySessionListeners();
 };
 
-// Request Interceptor: Attach JWT Access Token
+/**
+ * Performs a single-flight refresh token exchange with POST /api/auth/refresh.
+ * Concurrent callers (including React 18 StrictMode double-mounts or parallel 401 retries)
+ * share the same in-flight request so single-use rotating refresh tokens are never reused.
+ */
+export const refreshAccessToken = async (): Promise<string> => {
+  if (refreshPromise) {
+    return refreshPromise;
+  }
+
+  const refreshToken = getStoredRefreshToken();
+  if (!refreshToken) {
+    throw new Error('No active session refresh token available.');
+  }
+
+  refreshPromise = axios
+    .post<AuthResponse>(
+      `${API_BASE_URL}/api/auth/refresh`,
+      { refreshToken },
+      {
+        headers: { 'Content-Type': 'application/json' },
+        timeout: 15000,
+      }
+    )
+    .then((response) => {
+      const newAccessToken = response.data?.accessToken;
+      const newRefreshToken = response.data?.refreshToken;
+
+      if (!newAccessToken) {
+        throw new Error('Refresh response did not contain an access token.');
+      }
+
+      setAuthSession(newAccessToken, newRefreshToken, response.data?.user);
+      return newAccessToken;
+    })
+    .finally(() => {
+      refreshPromise = null;
+    });
+
+  return refreshPromise;
+};
+
+// Request Interceptor: Attach in-memory JWT Access Token
 apiClient.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
     const token = getStoredAccessToken();
@@ -48,27 +157,10 @@ apiClient.interceptors.request.use(
   (error: AxiosError) => Promise.reject(error)
 );
 
-// Concurrency handling for token refresh
-interface PendingRequest {
-  resolve: (value?: unknown) => void;
-  reject: (reason?: unknown) => void;
-}
+const isInvalidTokenStatus = (status?: number): boolean =>
+  status === 400 || status === 401 || status === 403 || status === 404;
 
-let isRefreshing = false;
-let failedQueue: PendingRequest[] = [];
-
-const processQueue = (error: unknown, token: string | null = null): void => {
-  failedQueue.forEach((promise) => {
-    if (error) {
-      promise.reject(error);
-    } else {
-      promise.resolve(token);
-    }
-  });
-  failedQueue = [];
-};
-
-// Response Interceptor: Handle 401 unauthorized & automatic token refresh queue
+// Response Interceptor: Handle 401 unauthorized & automatic single-flight token refresh
 apiClient.interceptors.response.use(
   (response) => response,
   async (error: AxiosError) => {
@@ -76,85 +168,40 @@ apiClient.interceptors.response.use(
     const status = error.response?.status;
     const requestUrl = originalRequest?.url || '';
 
-    // Ignore public auth routes to prevent refresh loops & display proper validation/login errors
     const isAuthRoute =
       requestUrl.includes('/api/auth/login') ||
       requestUrl.includes('/api/auth/register') ||
       requestUrl.includes('/api/auth/refresh');
 
     if (status === 401 && !isAuthRoute && originalRequest) {
-      if (originalRequest._retry) {
-        // If this retry already failed, purge credentials and redirect to login
+      if (originalRequest._retry || !getStoredRefreshToken()) {
         clearAuthSession();
         if (window.location.pathname !== '/login') {
           window.location.href = '/login?expired=true';
         }
         return Promise.reject(error);
-      }
-
-      const refreshToken = getStoredRefreshToken();
-
-      if (!refreshToken) {
-        clearAuthSession();
-        if (window.location.pathname !== '/login') {
-          window.location.href = '/login?expired=true';
-        }
-        return Promise.reject(error);
-      }
-
-      if (isRefreshing) {
-        // Queue this request while token refresh is in flight
-        return new Promise((resolve, reject) => {
-          failedQueue.push({ resolve, reject });
-        })
-          .then((token) => {
-            if (originalRequest.headers && token) {
-              originalRequest.headers.Authorization = `Bearer ${token}`;
-            }
-            return apiClient(originalRequest);
-          })
-          .catch((err) => Promise.reject(err));
       }
 
       originalRequest._retry = true;
-      isRefreshing = true;
 
       try {
-        // Spring Boot backend expects JSON body: { refreshToken: string }
-        const response = await axios.post<AuthResponse>(
-          `${API_BASE_URL}/api/auth/refresh`,
-          { refreshToken },
-          {
-            headers: {
-              'Content-Type': 'application/json',
-            },
-          }
-        );
-
-        const newAccessToken = response.data?.accessToken;
-        const newRefreshToken = response.data?.refreshToken;
-
-        if (newAccessToken) {
-          setAuthSession(newAccessToken, newRefreshToken, response.data?.user);
-
-          if (originalRequest.headers) {
-            originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
-          }
-
-          processQueue(null, newAccessToken);
-          return apiClient(originalRequest);
-        } else {
-          throw new Error('Refresh response did not contain an access token');
+        const newAccessToken = await refreshAccessToken();
+        if (originalRequest.headers) {
+          originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
         }
+        return apiClient(originalRequest);
       } catch (refreshErr) {
-        processQueue(refreshErr, null);
-        clearAuthSession();
-        if (window.location.pathname !== '/login') {
-          window.location.href = '/login?expired=true';
+        const refreshStatus = (refreshErr as AxiosError)?.response?.status;
+        // Purge session when refresh token is invalid/expired/revoked (or missing)
+        if (!refreshStatus || isInvalidTokenStatus(refreshStatus)) {
+          if (refreshStatus) {
+            clearAuthSession();
+            if (window.location.pathname !== '/login') {
+              window.location.href = '/login?expired=true';
+            }
+          }
         }
         return Promise.reject(refreshErr);
-      } finally {
-        isRefreshing = false;
       }
     }
 

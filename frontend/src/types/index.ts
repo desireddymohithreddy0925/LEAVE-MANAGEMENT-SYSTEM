@@ -166,15 +166,6 @@ export interface LeaveRequest {
   signoffs?: LeaveSignoff[];
 }
 
-export interface Holiday {
-  id: string | number;
-  name: string;
-  date: string;
-  dayOfWeek: string;
-  type: 'STATUTORY' | 'OPTIONAL' | 'COMPANY';
-  description?: string;
-}
-
 export interface CreateLeaveRequestDTO {
   leaveTypeId: number;
   startDate: string;

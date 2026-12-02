@@ -1,9 +1,21 @@
-import React, { createContext, useContext, useState, useEffect, useMemo, ReactNode } from 'react';
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useMemo,
+  useCallback,
+  ReactNode,
+} from 'react';
+import { AxiosError } from 'axios';
 import apiClient, {
   setAuthSession,
   clearAuthSession,
   getStoredAccessToken,
   getStoredRefreshToken,
+  getStoredUser,
+  refreshAccessToken,
+  subscribeToAuthSession,
 } from '../api/client';
 import { User, Employee, AuthResponse, RoleType } from '../types';
 
@@ -13,6 +25,7 @@ export interface AuthContextType {
   roles: RoleType[];
   isAuthenticated: boolean;
   isLoading: boolean;
+  hasAccessToken: boolean;
   isAdmin: boolean;
   isHR: boolean;
   isManager: boolean;
@@ -28,19 +41,20 @@ export interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<User | null>(() => {
-    const saved = localStorage.getItem('user_data');
-    if (saved) {
-      try {
-        return JSON.parse(saved);
-      } catch {
-        return null;
-      }
-    }
-    return null;
-  });
+  const [user, setUser] = useState<User | null>(() => getStoredUser());
+  const [hasAccessToken, setHasAccessToken] = useState<boolean>(() => Boolean(getStoredAccessToken()));
   const [employee, setEmployee] = useState<Employee | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+
+  useEffect(() => {
+    return subscribeToAuthSession(() => {
+      setHasAccessToken(Boolean(getStoredAccessToken()));
+      setUser(getStoredUser());
+      if (!getStoredAccessToken() && !getStoredRefreshToken()) {
+        setEmployee(null);
+      }
+    });
+  }, []);
 
   // Normalize user roles into uppercase standard names without 'ROLE_' prefix
   const roles = useMemo<RoleType[]>(() => {
@@ -48,45 +62,93 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     return user.roles.map((r) => r.name.replace(/^ROLE_/, '').toUpperCase() as RoleType);
   }, [user]);
 
-  const hasRole = (roleName: RoleType | string): boolean => {
-    if (!user || !user.roles) return false;
-    const target = roleName.replace(/^ROLE_/, '').toUpperCase();
-    return roles.includes(target as RoleType);
-  };
+  const hasRole = useCallback(
+    (roleName: RoleType | string): boolean => {
+      if (!user || !user.roles) return false;
+      const target = roleName.replace(/^ROLE_/, '').toUpperCase();
+      return roles.includes(target as RoleType);
+    },
+    [user, roles]
+  );
 
-  const hasAnyRole = (targetRoles: (RoleType | string)[]): boolean => {
-    if (!user || !user.roles || targetRoles.length === 0) return false;
-    return targetRoles.some((r) => hasRole(r));
-  };
+  const hasAnyRole = useCallback(
+    (targetRoles: (RoleType | string)[]): boolean => {
+      if (!user || !user.roles || targetRoles.length === 0) return false;
+      return targetRoles.some((r) => hasRole(r));
+    },
+    [user, hasRole]
+  );
 
-  const hasAllRoles = (targetRoles: (RoleType | string)[]): boolean => {
-    if (!user || !user.roles || targetRoles.length === 0) return false;
-    return targetRoles.every((r) => hasRole(r));
-  };
+  const hasAllRoles = useCallback(
+    (targetRoles: (RoleType | string)[]): boolean => {
+      if (!user || !user.roles || targetRoles.length === 0) return false;
+      return targetRoles.every((r) => hasRole(r));
+    },
+    [user, hasRole]
+  );
 
-  const isAdmin = useMemo(() => hasRole('ADMIN'), [roles]);
-  const isHR = useMemo(() => hasRole('HR'), [roles]);
-  const isManager = useMemo(() => hasRole('MANAGER'), [roles]);
-  const isEmployee = useMemo(() => hasRole('EMPLOYEE'), [roles]);
+  const isAdmin = useMemo(() => hasRole('ADMIN'), [hasRole]);
+  const isHR = useMemo(() => hasRole('HR'), [hasRole]);
+  const isManager = useMemo(() => hasRole('MANAGER'), [hasRole]);
+  const isEmployee = useMemo(() => hasRole('EMPLOYEE'), [hasRole]);
 
-  const fetchProfile = async () => {
+  const fetchProfile = useCallback(async () => {
     try {
       const response = await apiClient.get<Employee>('/api/employees/me');
       setEmployee(response.data);
     } catch {
-      // If profile does not exist yet for this account (e.g. system admin), leave as null
+      // System accounts without an Employee row cleanly keep employee = null
       setEmployee(null);
     }
-  };
-
-  useEffect(() => {
-    const token = getStoredAccessToken();
-    if (token) {
-      fetchProfile().finally(() => setIsLoading(false));
-    } else {
-      setIsLoading(false);
-    }
   }, []);
+
+  // Hydrate in-memory access token cleanly via refresh token on hard reload without localStorage
+  useEffect(() => {
+    let cancelled = false;
+
+    const bootstrapSession = async () => {
+      try {
+        if (getStoredAccessToken()) {
+          await fetchProfile();
+          return;
+        }
+
+        if (getStoredRefreshToken()) {
+          await refreshAccessToken();
+          if (!cancelled) {
+            setUser(getStoredUser());
+            setHasAccessToken(Boolean(getStoredAccessToken()));
+            await fetchProfile();
+          }
+        } else {
+          clearAuthSession();
+          if (!cancelled) {
+            setUser(null);
+            setEmployee(null);
+          }
+        }
+      } catch (err) {
+        const status = (err as AxiosError)?.response?.status;
+        // Purge session on rejected/expired refresh tokens or unrecoverable startup state
+        if (status === 400 || status === 401 || status === 403 || status === 404 || !getStoredAccessToken()) {
+          clearAuthSession();
+          if (!cancelled) {
+            setUser(null);
+            setEmployee(null);
+          }
+        }
+      } finally {
+        if (!cancelled) {
+          setIsLoading(false);
+        }
+      }
+    };
+
+    bootstrapSession();
+    return () => {
+      cancelled = true;
+    };
+  }, [fetchProfile]);
 
   const login = async (email: string, password: string): Promise<void> => {
     const response = await apiClient.post<AuthResponse>('/api/auth/login', {
@@ -97,6 +159,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     const { accessToken, refreshToken, user: userData } = response.data;
     setAuthSession(accessToken, refreshToken, userData);
     setUser(userData);
+    setHasAccessToken(true);
 
     await fetchProfile();
   };
@@ -105,15 +168,15 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     const refreshToken = getStoredRefreshToken();
     try {
       if (refreshToken) {
-        // Backend expects { refreshToken: string } to invalidate the active token
         await apiClient.post('/api/auth/logout', { refreshToken });
       }
     } catch {
-      // Suppress network errors during logout; local credential purge is absolute
+      // Always purge local session credentials even if backend is unreachable
     } finally {
       clearAuthSession();
       setUser(null);
       setEmployee(null);
+      setHasAccessToken(false);
     }
   };
 
@@ -127,8 +190,9 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         user,
         employee,
         roles,
-        isAuthenticated: !!user && !!getStoredAccessToken(),
+        isAuthenticated: Boolean(user && hasAccessToken),
         isLoading,
+        hasAccessToken,
         isAdmin,
         isHR,
         isManager,

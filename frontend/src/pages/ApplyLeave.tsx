@@ -22,8 +22,10 @@ import AccountBalanceWalletOutlinedIcon from '@mui/icons-material/AccountBalance
 import WarningAmberOutlinedIcon from '@mui/icons-material/WarningAmberOutlined';
 import ErrorOutlineOutlinedIcon from '@mui/icons-material/ErrorOutlineOutlined';
 import { useNavigate } from 'react-router-dom';
+import { AxiosError } from 'axios';
 import apiClient from '../api/client';
 import { LeaveType, LeaveBalance, OverlapCheckResponse } from '../types';
+import { parseApiError } from '../utils/organizationUtils';
 import { useNotification } from '../context/NotificationContext';
 import PageHeader from '../components/common/PageHeader';
 
@@ -53,6 +55,7 @@ export const ApplyLeave: React.FC = () => {
   const [reason, setReason] = useState('');
 
   const [loadingData, setLoadingData] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [overlapWarning, setOverlapWarning] = useState<string | null>(null);
 
@@ -66,34 +69,49 @@ export const ApplyLeave: React.FC = () => {
 
   const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
 
+  const loadFormDependencies = React.useCallback(async () => {
+    setLoadingData(true);
+    setLoadError(null);
+    try {
+      const currentYear = new Date().getFullYear();
+      const [typesRes, balancesRes] = await Promise.all([
+        apiClient.get<LeaveType[]>('/api/leave-types?active=true'),
+        apiClient
+          .get<LeaveBalance[]>('/api/leave-balances/me', { params: { year: currentYear } })
+          .catch(async (err: AxiosError) => {
+            if (err.response?.status === 400 || err.response?.status === 404) {
+              return apiClient.get<LeaveBalance[]>('/api/leave-balances/me').catch((nested: AxiosError) => {
+                if (nested.response?.status === 404) return { data: [] as LeaveBalance[] };
+                throw nested;
+              });
+            }
+            throw err;
+          }),
+      ]);
+
+      const activeTypes = typesRes.data || [];
+      setLeaveTypes(activeTypes);
+      setBalances(balancesRes.data || []);
+
+      if (activeTypes.length > 0) {
+        setSelectedTypeId((prev) => prev || activeTypes[0].id);
+      }
+    } catch (err) {
+      const parsed = parseApiError(
+        err,
+        'Failed to load leave categories and balance information. Please verify your connection.'
+      );
+      setLoadError(parsed.message);
+      showError(parsed.message);
+    } finally {
+      setLoadingData(false);
+    }
+  }, [showError]);
+
   // Load active leave types and employee's real leave balances
   useEffect(() => {
-    const loadFormDependencies = async () => {
-      try {
-        const currentYear = new Date().getFullYear();
-        const [typesRes, balancesRes] = await Promise.all([
-          apiClient.get<LeaveType[]>('/api/leave-types?active=true'),
-          apiClient
-            .get<LeaveBalance[]>('/api/leave-balances/me', { params: { year: currentYear } })
-            .catch(() => apiClient.get<LeaveBalance[]>('/api/leave-balances/me').catch(() => ({ data: [] }))),
-        ]);
-
-        const activeTypes = typesRes.data || [];
-        setLeaveTypes(activeTypes);
-        setBalances(balancesRes.data || []);
-
-        if (activeTypes.length > 0) {
-          setSelectedTypeId(activeTypes[0].id);
-        }
-      } catch {
-        showError('Failed to load leave categories and balance information.');
-      } finally {
-        setLoadingData(false);
-      }
-    };
-
     loadFormDependencies();
-  }, [showError]);
+  }, [loadFormDependencies]);
 
   // Reset Idempotency-Key whenever form inputs change so a modified payload gets a fresh key
   useEffect(() => {
@@ -287,6 +305,20 @@ export const ApplyLeave: React.FC = () => {
         title="Apply for Leave"
         subtitle="Submit a formal leave request with live quota validation, overlap detection, and idempotent duplicate protection."
       />
+
+      {loadError && (
+        <Alert
+          severity="error"
+          sx={{ mb: 3, borderRadius: '10px' }}
+          action={
+            <Button color="inherit" size="small" onClick={loadFormDependencies}>
+              Retry
+            </Button>
+          }
+        >
+          {loadError}
+        </Alert>
+      )}
 
       <Grid container spacing={3}>
         {/* Main Application Form */}

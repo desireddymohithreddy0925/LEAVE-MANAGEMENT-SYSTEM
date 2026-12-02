@@ -166,15 +166,6 @@ export const Login: React.FC = () => {
     }
   };
 
-  // Demo credential helper
-  const handleSelectRoleDemo = (roleEmail: string, rolePass: string) => {
-    setEmail(roleEmail);
-    setPassword(rolePass);
-    setEmailError(null);
-    setPasswordError(null);
-    setAuthError(null);
-  };
-
   return (
     <Box
       sx={{
@@ -397,10 +388,10 @@ export const Login: React.FC = () => {
               {loading ? <CircularProgress size={22} color="inherit" /> : 'Sign In Securely'}
             </Button>
 
-            {/* Role Quick Selector */}
+            {/* Role Access Architecture Notice */}
             <Divider sx={{ my: 3, borderColor: '#EAE6DF' }}>
               <Typography variant="caption" sx={{ color: '#9CA3AF', px: 1, letterSpacing: '0.08em' }}>
-                ROLE DEMO PREVIEWS
+                ROLE-BASED ACCESS PORTAL
               </Typography>
             </Divider>
 
@@ -414,96 +405,37 @@ export const Login: React.FC = () => {
                 fontSize: '0.75rem',
               }}
             >
-              Select an account role below to auto-populate credentials:
+              Portal modules are protected dynamically by Spring Security permissions:
             </Typography>
 
-            <Stack spacing={1}>
-              {/* ADMIN Role */}
+            <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap justifyContent="center">
               <Chip
-                icon={<AdminPanelSettingsOutlinedIcon style={{ fontSize: 18 }} />}
-                label="Administrator (ADMIN) · admin@leavemanagement.com"
-                onClick={() => handleSelectRoleDemo('admin@leavemanagement.com', 'Admin@123')}
+                icon={<AdminPanelSettingsOutlinedIcon style={{ fontSize: 16 }} />}
+                label="ADMIN"
+                size="small"
                 variant="outlined"
-                clickable
-                sx={{
-                  justifyContent: 'flex-start',
-                  px: 1,
-                  py: 1.75,
-                  fontSize: '0.775rem',
-                  borderColor: '#D4CEBE',
-                  color: '#16181B',
-                  backgroundColor: 'rgba(184, 151, 108, 0.04)',
-                  '&:hover': {
-                    borderColor: '#B8976C',
-                    backgroundColor: 'rgba(184, 151, 108, 0.12)',
-                  },
-                }}
+                sx={{ borderColor: '#D4CEBE', color: '#16181B', fontWeight: 600 }}
               />
-
-              {/* HR Role */}
               <Chip
-                icon={<BadgeOutlinedIcon style={{ fontSize: 18 }} />}
-                label="HR Manager (HR) · hr@leavemanagement.com"
-                onClick={() => handleSelectRoleDemo('hr@leavemanagement.com', 'Hr@123')}
+                icon={<BadgeOutlinedIcon style={{ fontSize: 16 }} />}
+                label="HR"
+                size="small"
                 variant="outlined"
-                clickable
-                sx={{
-                  justifyContent: 'flex-start',
-                  px: 1,
-                  py: 1.75,
-                  fontSize: '0.775rem',
-                  borderColor: '#D4CEBE',
-                  color: '#16181B',
-                  backgroundColor: 'rgba(184, 151, 108, 0.04)',
-                  '&:hover': {
-                    borderColor: '#B8976C',
-                    backgroundColor: 'rgba(184, 151, 108, 0.12)',
-                  },
-                }}
+                sx={{ borderColor: '#D4CEBE', color: '#16181B', fontWeight: 600 }}
               />
-
-              {/* MANAGER Role */}
               <Chip
-                icon={<SupervisorAccountOutlinedIcon style={{ fontSize: 18 }} />}
-                label="Team Manager (MANAGER) · manager@leavemanagement.com"
-                onClick={() => handleSelectRoleDemo('manager@leavemanagement.com', 'Manager@123')}
+                icon={<SupervisorAccountOutlinedIcon style={{ fontSize: 16 }} />}
+                label="MANAGER"
+                size="small"
                 variant="outlined"
-                clickable
-                sx={{
-                  justifyContent: 'flex-start',
-                  px: 1,
-                  py: 1.75,
-                  fontSize: '0.775rem',
-                  borderColor: '#D4CEBE',
-                  color: '#16181B',
-                  backgroundColor: 'rgba(184, 151, 108, 0.04)',
-                  '&:hover': {
-                    borderColor: '#B8976C',
-                    backgroundColor: 'rgba(184, 151, 108, 0.12)',
-                  },
-                }}
+                sx={{ borderColor: '#D4CEBE', color: '#16181B', fontWeight: 600 }}
               />
-
-              {/* EMPLOYEE Role */}
               <Chip
-                icon={<PersonOutlineOutlinedIcon style={{ fontSize: 18 }} />}
-                label="Employee (EMPLOYEE) · employee@leavemanagement.com"
-                onClick={() => handleSelectRoleDemo('employee@leavemanagement.com', 'Employee@123')}
+                icon={<PersonOutlineOutlinedIcon style={{ fontSize: 16 }} />}
+                label="EMPLOYEE"
+                size="small"
                 variant="outlined"
-                clickable
-                sx={{
-                  justifyContent: 'flex-start',
-                  px: 1,
-                  py: 1.75,
-                  fontSize: '0.775rem',
-                  borderColor: '#D4CEBE',
-                  color: '#16181B',
-                  backgroundColor: 'rgba(184, 151, 108, 0.04)',
-                  '&:hover': {
-                    borderColor: '#B8976C',
-                    backgroundColor: 'rgba(184, 151, 108, 0.12)',
-                  },
-                }}
+                sx={{ borderColor: '#D4CEBE', color: '#16181B', fontWeight: 600 }}
               />
             </Stack>
           </Box>
