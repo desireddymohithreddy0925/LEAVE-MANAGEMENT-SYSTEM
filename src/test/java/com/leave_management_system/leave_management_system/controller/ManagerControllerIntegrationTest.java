@@ -172,14 +172,17 @@ public class ManagerControllerIntegrationTest {
         leaveType.setActive(true);
         leaveType = leaveTypeRepository.save(leaveType);
 
-        LeaveBalance balance = new LeaveBalance();
-        balance.setEmployee(leadEmp);
-        balance.setLeaveType(leaveType);
-        balance.setYear(LocalDate.now().getYear());
-        balance.setTotal(20);
-        balance.setUsed(0);
-        balance.setAvailable(20);
-        leaveBalanceRepository.save(balance);
+        int currentYear = LocalDate.now().getYear();
+        for (int year = currentYear; year <= currentYear + 1; year++) {
+            LeaveBalance balance = new LeaveBalance();
+            balance.setEmployee(leadEmp);
+            balance.setLeaveType(leaveType);
+            balance.setYear(year);
+            balance.setTotal(20);
+            balance.setUsed(0);
+            balance.setAvailable(20);
+            leaveBalanceRepository.save(balance);
+        }
     }
 
     private User createUser(String email, Role role) {
@@ -331,7 +334,7 @@ public class ManagerControllerIntegrationTest {
     void getMyTeamLeaveRequests_Success() throws Exception {
         // Subordinate (leadEmp) submits a leave request
         String leadToken = jwtUtils.generateTokenFromUsername(leadEmp.getUser().getEmail());
-        LocalDate start = getNextWeekday(LocalDate.now().plusDays(20));
+        LocalDate start = getNextWeekday(LocalDate.of(LocalDate.now().getYear() + 1, 6, 1));
         LocalDate end = getNextWeekday(start.plusDays(1));
 
         LeaveRequestDTO reqDto = new LeaveRequestDTO();

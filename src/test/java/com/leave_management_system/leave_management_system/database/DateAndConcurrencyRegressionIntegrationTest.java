@@ -617,7 +617,8 @@ public class DateAndConcurrencyRegressionIntegrationTest {
         AtomicInteger conflictCount = new AtomicInteger(0);
         List<Integer> statusCodes = Collections.synchronizedList(new ArrayList<>());
 
-        LocalDate baseStart = LocalDate.now().plusWeeks(1).with(TemporalAdjusters.next(DayOfWeek.MONDAY));
+        int targetYear = LocalDate.now().getYear() + 1;
+        LocalDate baseStart = LocalDate.of(targetYear, 6, 1).with(TemporalAdjusters.nextOrSame(DayOfWeek.MONDAY));
         LocalDate baseEnd = baseStart.plusDays(4);
 
         for (int i = 0; i < numThreads; i++) {
@@ -696,7 +697,7 @@ public class DateAndConcurrencyRegressionIntegrationTest {
             LeaveBalance bal = new LeaveBalance();
             bal.setEmployee(e);
             bal.setLeaveType(annualLeaveType);
-            bal.setYear(2026);
+            bal.setYear(LocalDate.now().getYear() + 1);
             bal.setTotal(20);
             bal.setUsed(0);
             bal.setAvailable(20);
@@ -710,7 +711,8 @@ public class DateAndConcurrencyRegressionIntegrationTest {
         CountDownLatch finishLatch = new CountDownLatch(numEmployees);
         AtomicInteger successCount = new AtomicInteger(0);
 
-        LocalDate startDate = LocalDate.now().plusWeeks(1).with(TemporalAdjusters.next(DayOfWeek.MONDAY));
+        int targetYear = LocalDate.now().getYear() + 1;
+        LocalDate startDate = LocalDate.of(targetYear, 6, 1).with(TemporalAdjusters.nextOrSame(DayOfWeek.MONDAY));
         LocalDate endDate = startDate.plusDays(4);
 
         for (int i = 0; i < numEmployees; i++) {
@@ -808,7 +810,14 @@ public class DateAndConcurrencyRegressionIntegrationTest {
     public void testBalanceConsistency_OnApproval() {
         setSecurityAuthentication(employeeUser, "EMPLOYEE", "LEAVE_CREATE", "LEAVE_VIEW_OWN");
 
-        LocalDate start = LocalDate.now().plusWeeks(1).with(TemporalAdjusters.next(DayOfWeek.MONDAY));
+        int targetYear = LocalDate.now().getYear() + 1;
+        LeaveBalance baseBal = leaveBalanceRepository
+                .findByEmployeeAndLeaveTypeAndYear(employee, annualLeaveType, targetYear)
+                .orElseThrow();
+        int initialAvailable = baseBal.getAvailable();
+        int initialTotal = baseBal.getTotal();
+
+        LocalDate start = LocalDate.of(targetYear, 6, 1).with(TemporalAdjusters.nextOrSame(DayOfWeek.MONDAY));
         LocalDate end = start.plusDays(2); // 3 working days: Mon, Tue, Wed
 
         LeaveRequestDTO dto = new LeaveRequestDTO();
@@ -821,18 +830,18 @@ public class DateAndConcurrencyRegressionIntegrationTest {
         LeaveResponseDTO pending = leaveRequestService.createLeaveRequest(dto);
 
         // While PENDING, balance must remain untouched
-        LeaveBalance balPending = leaveBalanceRepository.findByEmployeeAndLeaveTypeAndYear(employee, annualLeaveType, 2026).orElseThrow();
-        assertEquals(20, balPending.getAvailable());
+        LeaveBalance balPending = leaveBalanceRepository.findByEmployeeAndLeaveTypeAndYear(employee, annualLeaveType, targetYear).orElseThrow();
+        assertEquals(initialAvailable, balPending.getAvailable());
         assertEquals(0, balPending.getUsed());
 
         // On APPROVE, balance deducts strictly 3 days
         setSecurityAuthentication(managerUser, "MANAGER", "LEAVE_APPROVE", "LEAVE_VIEW_TEAM");
         leaveRequestService.approveLeaveRequest(pending.getId());
 
-        LeaveBalance balApproved = leaveBalanceRepository.findByEmployeeAndLeaveTypeAndYear(employee, annualLeaveType, 2026).orElseThrow();
-        assertEquals(17, balApproved.getAvailable());
+        LeaveBalance balApproved = leaveBalanceRepository.findByEmployeeAndLeaveTypeAndYear(employee, annualLeaveType, targetYear).orElseThrow();
+        assertEquals(initialAvailable - 3, balApproved.getAvailable());
         assertEquals(3, balApproved.getUsed());
-        assertEquals(20, balApproved.getTotal());
+        assertEquals(initialTotal, balApproved.getTotal());
         assertEquals(balApproved.getTotal(), balApproved.getUsed() + balApproved.getAvailable());
     }
 
@@ -841,7 +850,14 @@ public class DateAndConcurrencyRegressionIntegrationTest {
     public void testBalanceConsistency_OnRejection() {
         setSecurityAuthentication(employeeUser, "EMPLOYEE", "LEAVE_CREATE", "LEAVE_VIEW_OWN");
 
-        LocalDate start = LocalDate.now().plusWeeks(2).with(TemporalAdjusters.next(DayOfWeek.MONDAY));
+        int targetYear = LocalDate.now().getYear() + 1;
+        LeaveBalance baseBal = leaveBalanceRepository
+                .findByEmployeeAndLeaveTypeAndYear(employee, annualLeaveType, targetYear)
+                .orElseThrow();
+        int initialAvailable = baseBal.getAvailable();
+        int initialTotal = baseBal.getTotal();
+
+        LocalDate start = LocalDate.of(targetYear, 6, 15).with(TemporalAdjusters.nextOrSame(DayOfWeek.MONDAY));
         LocalDate end = start.plusDays(4); // 5 working days
 
         LeaveRequestDTO dto = new LeaveRequestDTO();
@@ -857,10 +873,10 @@ public class DateAndConcurrencyRegressionIntegrationTest {
         setSecurityAuthentication(managerUser, "MANAGER", "LEAVE_REJECT", "LEAVE_VIEW_TEAM");
         leaveRequestService.rejectLeaveRequest(pending.getId(), "Project deadline conflict");
 
-        LeaveBalance balRejected = leaveBalanceRepository.findByEmployeeAndLeaveTypeAndYear(employee, annualLeaveType, 2026).orElseThrow();
-        assertEquals(20, balRejected.getAvailable(), "Available days must remain untouched at 20");
+        LeaveBalance balRejected = leaveBalanceRepository.findByEmployeeAndLeaveTypeAndYear(employee, annualLeaveType, targetYear).orElseThrow();
+        assertEquals(initialAvailable, balRejected.getAvailable(), "Available days must remain untouched");
         assertEquals(0, balRejected.getUsed(), "Used days must remain 0");
-        assertEquals(20, balRejected.getTotal());
+        assertEquals(initialTotal, balRejected.getTotal());
     }
 
     @Test
@@ -1027,7 +1043,8 @@ public class DateAndConcurrencyRegressionIntegrationTest {
     public void testConcurrentApprovalAndCancellation_PreservesInvariantsAndPreventsInconsistentState() throws Exception {
         setSecurityAuthentication(employeeUser, "EMPLOYEE", "LEAVE_CREATE", "LEAVE_VIEW_OWN", "LEAVE_CANCEL");
 
-        LocalDate start = LocalDate.now().plusWeeks(3).with(TemporalAdjusters.next(DayOfWeek.MONDAY));
+        int targetYear = LocalDate.now().getYear() + 1;
+        LocalDate start = LocalDate.of(targetYear, 6, 1).with(TemporalAdjusters.nextOrSame(DayOfWeek.MONDAY));
         LocalDate end = start.plusDays(3); // Mon, Tue, Wed, Thu = 4 working days
 
         LeaveRequestDTO dto = new LeaveRequestDTO();
@@ -1041,7 +1058,7 @@ public class DateAndConcurrencyRegressionIntegrationTest {
         final Long reqId = pending.getId();
 
         // Initial balance before concurrent action
-        LeaveBalance initialBal = leaveBalanceRepository.findByEmployeeAndLeaveTypeAndYear(employee, annualLeaveType, 2026).orElseThrow();
+        LeaveBalance initialBal = leaveBalanceRepository.findByEmployeeAndLeaveTypeAndYear(employee, annualLeaveType, targetYear).orElseThrow();
         int initialAvailable = initialBal.getAvailable();
         int initialUsed = initialBal.getUsed();
         int initialTotal = initialBal.getTotal();
@@ -1089,7 +1106,7 @@ public class DateAndConcurrencyRegressionIntegrationTest {
 
         // Refresh leave request and balance from DB
         LeaveRequest finalReq = leaveRequestRepository.findById(reqId).orElseThrow();
-        LeaveBalance finalBal = leaveBalanceRepository.findByEmployeeAndLeaveTypeAndYear(employee, annualLeaveType, 2026).orElseThrow();
+        LeaveBalance finalBal = leaveBalanceRepository.findByEmployeeAndLeaveTypeAndYear(employee, annualLeaveType, targetYear).orElseThrow();
 
         // Verify balance invariant: total == used + available
         assertEquals(initialTotal, finalBal.getTotal(), "Total balance must remain invariant");
@@ -1327,7 +1344,8 @@ public class DateAndConcurrencyRegressionIntegrationTest {
         LeaveRequestDTO dto = new LeaveRequestDTO();
         dto.setEmployeeId(employee.getId());
         dto.setLeaveTypeId(annualLeaveType.getId());
-        LocalDate start = LocalDate.now().plusWeeks(1).with(TemporalAdjusters.next(DayOfWeek.MONDAY));
+        int targetYear = LocalDate.now().getYear() + 1;
+        LocalDate start = LocalDate.of(targetYear, 6, 1).with(TemporalAdjusters.nextOrSame(DayOfWeek.MONDAY));
         dto.setStartDate(start);
         dto.setEndDate(start.plusDays(2)); // 3 working days
         dto.setReason("Idempotent submission");

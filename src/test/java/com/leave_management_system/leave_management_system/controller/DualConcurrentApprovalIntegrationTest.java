@@ -226,7 +226,7 @@ public class DualConcurrentApprovalIntegrationTest {
         LeaveBalance bal = new LeaveBalance();
         bal.setEmployee(testEmployee);
         bal.setLeaveType(testLeaveType);
-        bal.setYear(2026);
+        bal.setYear(LocalDate.now().getYear() + 1);
         bal.setTotal(20);
         bal.setUsed(0);
         bal.setAvailable(20);
@@ -268,6 +268,14 @@ public class DualConcurrentApprovalIntegrationTest {
         }
     }
 
+    /** Returns an intra-year future Tuesday (Tue–Thu = 3 working days) in targetYear so tests stay immune to date/year rollover. */
+    private LocalDate getFutureTuesday(int weeksOffset) {
+        int targetYear = LocalDate.now().getYear() + 1;
+        return LocalDate.of(targetYear, 3, 1)
+                .with(java.time.temporal.TemporalAdjusters.nextOrSame(java.time.DayOfWeek.TUESDAY))
+                .plusWeeks(weeksOffset);
+    }
+
     private LeaveRequest createDualApprovalPendingRequest(LocalDate start, LocalDate end) {
         LeaveRequest lr = new LeaveRequest();
         lr.setEmployee(testEmployee);
@@ -284,8 +292,8 @@ public class DualConcurrentApprovalIntegrationTest {
 
     @Test
     public void testDualApproval_managerThenHr_transitionsToApprovedAndDeductsBalance() throws Exception {
-        LocalDate start = LocalDate.of(2026, 11, 3); // Tuesday
-        LocalDate end = LocalDate.of(2026, 11, 5);   // Thursday (3 days)
+        LocalDate start = getFutureTuesday(0); // Tuesday
+        LocalDate end = start.plusDays(2);   // Thursday (3 days)
         LeaveRequest lr = createDualApprovalPendingRequest(start, end);
 
         // Step 1: Manager approves first
@@ -344,8 +352,8 @@ public class DualConcurrentApprovalIntegrationTest {
 
     @Test
     public void testDualApproval_hrThenManager_transitionsToApprovedAndDeductsBalance() throws Exception {
-        LocalDate start = LocalDate.of(2026, 11, 10); // Tuesday
-        LocalDate end = LocalDate.of(2026, 11, 12);   // Thursday (3 days)
+        LocalDate start = getFutureTuesday(1); // Tuesday
+        LocalDate end = start.plusDays(2);   // Thursday (3 days)
         LeaveRequest lr = createDualApprovalPendingRequest(start, end);
 
         // Step 1: HR approves first
@@ -382,8 +390,8 @@ public class DualConcurrentApprovalIntegrationTest {
 
     @Test
     public void testDualApproval_adminDirectOverride_immediatelyApprovedAndDeducted() throws Exception {
-        LocalDate start = LocalDate.of(2026, 11, 17); // Tuesday
-        LocalDate end = LocalDate.of(2026, 11, 19);   // Thursday (3 days)
+        LocalDate start = getFutureTuesday(2); // Tuesday
+        LocalDate end = start.plusDays(2);   // Thursday (3 days)
         LeaveRequest lr = createDualApprovalPendingRequest(start, end);
 
         MvcResult adminResult = mockMvc.perform(put("/api/leave-requests/" + lr.getId() + "/approve")
@@ -412,8 +420,8 @@ public class DualConcurrentApprovalIntegrationTest {
 
     @Test
     public void testDualApproval_concurrentSimultaneousApprovals_bothThreadsSucceed_statusApproved_balanceDeductedOnce() throws Exception {
-        LocalDate start = LocalDate.of(2026, 11, 24); // Tuesday
-        LocalDate end = LocalDate.of(2026, 11, 26);   // Thursday (3 days)
+        LocalDate start = getFutureTuesday(3); // Tuesday
+        LocalDate end = start.plusDays(2);   // Thursday (3 days)
         LeaveRequest lr = createDualApprovalPendingRequest(start, end);
 
         int threads = 2;
@@ -492,8 +500,8 @@ public class DualConcurrentApprovalIntegrationTest {
 
     @Test
     public void testDualApproval_duplicateSignoff_sameRole_returns400BadRequest() throws Exception {
-        LocalDate start = LocalDate.of(2026, 12, 1); // Tuesday
-        LocalDate end = LocalDate.of(2026, 12, 3);   // Thursday (3 days)
+        LocalDate start = getFutureTuesday(4); // Tuesday
+        LocalDate end = start.plusDays(2);   // Thursday (3 days)
         LeaveRequest lr = createDualApprovalPendingRequest(start, end);
 
         // First sign-off by manager -> 200 OK
@@ -514,8 +522,8 @@ public class DualConcurrentApprovalIntegrationTest {
 
     @Test
     public void testDualApproval_rejectAfterManagerPartialApproval_rejectsAndLeavesBalanceUntouched() throws Exception {
-        LocalDate start = LocalDate.of(2026, 12, 8); // Tuesday
-        LocalDate end = LocalDate.of(2026, 12, 10);  // Thursday (3 days)
+        LocalDate start = getFutureTuesday(5); // Tuesday
+        LocalDate end = start.plusDays(2);  // Thursday (3 days)
         LeaveRequest lr = createDualApprovalPendingRequest(start, end);
 
         // Manager approves -> PARTIALLY_APPROVED
@@ -543,8 +551,8 @@ public class DualConcurrentApprovalIntegrationTest {
 
     @Test
     public void testDualApproval_cancelAfterPartialApproval_cancelsCleanlyWithoutModifyingBalance() throws Exception {
-        LocalDate start = LocalDate.of(2026, 12, 15); // Tuesday
-        LocalDate end = LocalDate.of(2026, 12, 17);   // Thursday (3 days)
+        LocalDate start = getFutureTuesday(6); // Tuesday
+        LocalDate end = start.plusDays(2);   // Thursday (3 days)
         LeaveRequest lr = createDualApprovalPendingRequest(start, end);
 
         // Manager approves -> PARTIALLY_APPROVED
@@ -570,8 +578,8 @@ public class DualConcurrentApprovalIntegrationTest {
 
     @Test
     public void testDualApproval_overlapDetection_blocksOverlappingRequestWhenPartiallyApproved() throws Exception {
-        LocalDate start1 = LocalDate.of(2026, 12, 22); // Tuesday
-        LocalDate end1 = LocalDate.of(2026, 12, 24);   // Thursday
+        LocalDate start1 = getFutureTuesday(7); // Tuesday
+        LocalDate end1 = start1.plusDays(2);   // Thursday
         LeaveRequest lr1 = createDualApprovalPendingRequest(start1, end1);
 
         // Manager approves -> PARTIALLY_APPROVED
@@ -580,12 +588,12 @@ public class DualConcurrentApprovalIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk());
 
-        // Try creating an overlapping request (Dec 23 - Dec 25)
+        // Try creating an overlapping request (Wed - Fri)
         LeaveRequestDTO overlapDto = new LeaveRequestDTO();
         overlapDto.setEmployeeId(testEmployee.getId());
         overlapDto.setLeaveTypeId(testLeaveType.getId());
-        overlapDto.setStartDate(LocalDate.of(2026, 12, 23));
-        overlapDto.setEndDate(LocalDate.of(2026, 12, 25));
+        overlapDto.setStartDate(start1.plusDays(1));
+        overlapDto.setEndDate(end1.plusDays(1));
         overlapDto.setReason("Overlapping with partially approved request");
 
         mockMvc.perform(post("/api/leave-requests")

@@ -308,7 +308,10 @@ public class IdempotencyIntegrationTest {
     }
 
     private LocalDate getNextWeekday(int weeksAhead) {
-        return LocalDate.now().plusWeeks(weeksAhead).with(java.time.temporal.TemporalAdjusters.next(java.time.DayOfWeek.MONDAY));
+        int targetYear = LocalDate.now().getYear() + 1;
+        return LocalDate.of(targetYear, 3, 1)
+                .with(java.time.temporal.TemporalAdjusters.nextOrSame(java.time.DayOfWeek.MONDAY))
+                .plusWeeks(weeksAhead);
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -474,7 +477,7 @@ public class IdempotencyIntegrationTest {
         assertEquals(approveKey, secondApproval.getResponse().getHeader(IdempotencyFilter.IDEMPOTENCY_KEY_HEADER));
 
         // Verify balance deducted only once (3 working days deducted: 30 - 3 = 27)
-        LeaveBalance b = leaveBalanceRepository.findByEmployeeAndLeaveTypeAndYear(employee1, annualLeaveType, 2026).orElseThrow();
+        LeaveBalance b = leaveBalanceRepository.findByEmployeeAndLeaveTypeAndYear(employee1, annualLeaveType, reqDate.getYear()).orElseThrow();
         assertEquals(27, b.getAvailable());
         assertEquals(3, b.getUsed());
     }
