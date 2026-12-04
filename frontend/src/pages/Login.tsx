@@ -46,8 +46,13 @@ export const Login: React.FC = () => {
   const [authError, setAuthError] = useState<string | null>(null);
   const [sessionNotice, setSessionNotice] = useState<string | null>(null);
 
-  // Destination after login
-  const from = (location.state as { from?: { pathname?: string } })?.from?.pathname || '/dashboard';
+  // Destination after login (preserve query string and hash for deep links)
+  const fromLocation = (
+    location.state as { from?: { pathname?: string; search?: string; hash?: string } }
+  )?.from;
+  const from = fromLocation?.pathname
+    ? `${fromLocation.pathname}${fromLocation.search || ''}${fromLocation.hash || ''}`
+    : '/dashboard';
 
   // Read URL query parameters for session expiration or unauthorized redirection
   useEffect(() => {
@@ -59,12 +64,12 @@ export const Login: React.FC = () => {
     }
   }, [location.search]);
 
-  // If already authenticated and visiting /login directly, redirect to dashboard
+  // If already authenticated and visiting /login directly, redirect to intended destination
   useEffect(() => {
     if (isAuthenticated) {
-      navigate('/dashboard', { replace: true });
+      navigate(from, { replace: true });
     }
-  }, [isAuthenticated, navigate]);
+  }, [isAuthenticated, navigate, from]);
 
   // Client-side validation logic
   const validateEmail = (val: string): string | null => {

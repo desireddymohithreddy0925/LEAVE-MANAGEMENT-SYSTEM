@@ -14,7 +14,16 @@ export const apiClient = axios.create({
 // Ephemeral tab-scoped sessionStorage keys (NO sensitive tokens in localStorage)
 const SESSION_REFRESH_TOKEN_KEY = 'lms_session_refresh_token';
 const SESSION_USER_DATA_KEY = 'lms_session_user_data';
-const LEGACY_LOCAL_KEYS = ['access_token', 'refresh_token', 'user_data'];
+const LEGACY_LOCAL_KEYS = [
+  'access_token',
+  'refresh_token',
+  'user_data',
+  'lms_access_token',
+  'lms_refresh_token',
+  'lms_user',
+  'token',
+  'user',
+];
 
 // Short-lived JWT Access Token is held strictly in JavaScript module memory (RAM)
 let inMemoryAccessToken: string | null = null;
@@ -160,6 +169,14 @@ apiClient.interceptors.request.use(
 const isInvalidTokenStatus = (status?: number): boolean =>
   status === 400 || status === 401 || status === 403 || status === 404;
 
+const extractBearerToken = (config?: InternalAxiosRequestConfig): string | null => {
+  const authHeader = config?.headers?.Authorization ?? config?.headers?.authorization;
+  if (typeof authHeader === 'string' && authHeader.startsWith('Bearer ')) {
+    return authHeader.slice(7);
+  }
+  return null;
+};
+
 // Response Interceptor: Handle 401 unauthorized & automatic single-flight token refresh
 apiClient.interceptors.response.use(
   (response) => response,
@@ -171,7 +188,8 @@ apiClient.interceptors.response.use(
     const isAuthRoute =
       requestUrl.includes('/api/auth/login') ||
       requestUrl.includes('/api/auth/register') ||
-      requestUrl.includes('/api/auth/refresh');
+      requestUrl.includes('/api/auth/refresh') ||
+      requestUrl.includes('/api/auth/logout');
 
     if (status === 401 && !isAuthRoute && originalRequest) {
       if (originalRequest._retry || !getStoredRefreshToken()) {
@@ -184,6 +202,17 @@ apiClient.interceptors.response.use(
 
       originalRequest._retry = true;
 
+      // If another concurrent request already rotated and updated the in-memory access token
+      // after this request was dispatched with an older token, reuse it without double-refreshing.
+      const sentToken = extractBearerToken(originalRequest);
+      const currentAccessToken = getStoredAccessToken();
+      if (currentAccessToken && sentToken && sentToken !== currentAccessToken) {
+        if (originalRequest.headers) {
+          originalRequest.headers.Authorization = `Bearer ${currentAccessToken}`;
+        }
+        return apiClient(originalRequest);
+      }
+
       try {
         const newAccessToken = await refreshAccessToken();
         if (originalRequest.headers) {
@@ -191,14 +220,16 @@ apiClient.interceptors.response.use(
         }
         return apiClient(originalRequest);
       } catch (refreshErr) {
-        const refreshStatus = (refreshErr as AxiosError)?.response?.status;
-        // Purge session when refresh token is invalid/expired/revoked (or missing)
-        if (!refreshStatus || isInvalidTokenStatus(refreshStatus)) {
-          if (refreshStatus) {
-            clearAuthSession();
-            if (window.location.pathname !== '/login') {
-              window.location.href = '/login?expired=true';
-            }
+        const isAxiosErr = axios.isAxiosError(refreshErr);
+        const refreshStatus = isAxiosErr ? refreshErr.response?.status : undefined;
+        const isNetworkOutage = isAxiosErr && !refreshErr.response;
+
+        // Purge session on HTTP token rejection or invalid local/response token state,
+        // while avoiding destructive logouts during transient network interruptions.
+        if (!isNetworkOutage && (!refreshStatus || isInvalidTokenStatus(refreshStatus))) {
+          clearAuthSession();
+          if (window.location.pathname !== '/login') {
+            window.location.href = '/login?expired=true';
           }
         }
         return Promise.reject(refreshErr);
