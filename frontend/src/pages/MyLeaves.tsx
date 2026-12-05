@@ -46,6 +46,7 @@ import apiClient from '../api/client';
 import { LeaveRequest, LeaveStatus, Page } from '../types';
 import LoadingSpinner from '../components/common/LoadingSpinner';
 import PageHeader from '../components/common/PageHeader';
+import LeaveStatusChip from '../components/common/LeaveStatusChip';
 import { useNotification } from '../context/NotificationContext';
 
 type FilterStatus = 'ALL' | LeaveStatus;
@@ -214,69 +215,6 @@ export const MyLeaves: React.FC = () => {
     });
   };
 
-  const getStatusChip = (status: string) => {
-    switch (status) {
-      case 'APPROVED':
-        return (
-          <Chip
-            size="small"
-            label="Approved"
-            sx={{
-              backgroundColor: '#EBF5EE',
-              color: '#235A36',
-              border: '1px solid #D1E8D7',
-              fontWeight: 600,
-              fontSize: '0.725rem',
-            }}
-          />
-        );
-      case 'PENDING':
-        return (
-          <Chip
-            size="small"
-            label="Pending"
-            sx={{
-              backgroundColor: '#FDF8EB',
-              color: '#8C6B1C',
-              border: '1px solid #F4E3B8',
-              fontWeight: 600,
-              fontSize: '0.725rem',
-            }}
-          />
-        );
-      case 'REJECTED':
-        return (
-          <Chip
-            size="small"
-            label="Rejected"
-            sx={{
-              backgroundColor: '#FAF0F0',
-              color: '#8C2D2D',
-              border: '1px solid #ECCACA',
-              fontWeight: 600,
-              fontSize: '0.725rem',
-            }}
-          />
-        );
-      case 'CANCELLED':
-        return (
-          <Chip
-            size="small"
-            label="Cancelled"
-            sx={{
-              backgroundColor: '#F3F4F6',
-              color: '#4B5563',
-              border: '1px solid #E5E7EB',
-              fontWeight: 600,
-              fontSize: '0.725rem',
-            }}
-          />
-        );
-      default:
-        return <Chip size="small" label={status} />;
-    }
-  };
-
   if (loading) {
     return <LoadingSpinner message="Loading your leave requests..." minHeight="55vh" />;
   }
@@ -378,6 +316,7 @@ export const MyLeaves: React.FC = () => {
           >
             <Tab label="All Requests" value="ALL" />
             <Tab label="Pending" value="PENDING" />
+            <Tab label="Partially Approved" value="PARTIALLY_APPROVED" />
             <Tab label="Approved" value="APPROVED" />
             <Tab label="Rejected" value="REJECTED" />
             <Tab label="Cancelled" value="CANCELLED" />
@@ -579,7 +518,9 @@ export const MyLeaves: React.FC = () => {
                         >
                           {req.reason || '—'}
                         </TableCell>
-                        <TableCell>{getStatusChip(req.status)}</TableCell>
+                        <TableCell>
+                          <LeaveStatusChip status={req.status} />
+                        </TableCell>
                         <TableCell align="right" onClick={(e) => e.stopPropagation()}>
                           <Stack direction="row" spacing={1} justifyContent="flex-end">
                             <Tooltip title="View request details">
@@ -595,7 +536,9 @@ export const MyLeaves: React.FC = () => {
                                 <VisibilityOutlinedIcon fontSize="small" />
                               </IconButton>
                             </Tooltip>
-                            {req.status === 'PENDING' && (
+                            {(req.status === 'PENDING' ||
+                              req.status === 'PARTIALLY_APPROVED' ||
+                              req.status === 'APPROVED') && (
                               <Button
                                 size="small"
                                 color="error"
@@ -684,7 +627,7 @@ export const MyLeaves: React.FC = () => {
             </Typography>
           </Box>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            {detailRequest && getStatusChip(detailRequest.status)}
+            {detailRequest && <LeaveStatusChip status={detailRequest.status} />}
             <IconButton size="small" onClick={() => setDetailRequest(null)} aria-label="close details">
               <CloseIcon fontSize="small" />
             </IconButton>
@@ -816,7 +759,9 @@ export const MyLeaves: React.FC = () => {
         <Divider sx={{ borderColor: '#EAE6DF' }} />
         <DialogActions sx={{ px: 3, py: 2, justifyContent: 'space-between' }}>
           <Box>
-            {detailRequest?.status === 'PENDING' && (
+            {(detailRequest?.status === 'PENDING' ||
+              detailRequest?.status === 'PARTIALLY_APPROVED' ||
+              detailRequest?.status === 'APPROVED') && (
               <Button
                 color="error"
                 variant="outlined"

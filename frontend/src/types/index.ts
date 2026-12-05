@@ -167,15 +167,18 @@ export interface LeaveRequest {
 }
 
 export interface CreateLeaveRequestDTO {
+  employeeId?: number;
   leaveTypeId: number;
   startDate: string;
   endDate: string;
   reason: string;
+  requiresDualApproval?: boolean;
 }
 
 export interface OverlapCheckResponse {
   overlapping: boolean;
   message?: string;
+  conflictingRequests?: LeaveRequest[];
 }
 
 export interface EmployeeHierarchy {

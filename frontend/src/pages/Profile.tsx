@@ -24,15 +24,18 @@ import EmailOutlinedIcon from '@mui/icons-material/EmailOutlined';
 import PhoneOutlinedIcon from '@mui/icons-material/PhoneOutlined';
 import BusinessOutlinedIcon from '@mui/icons-material/BusinessOutlined';
 import SupervisorAccountOutlinedIcon from '@mui/icons-material/SupervisorAccountOutlined';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useNotification } from '../context/NotificationContext';
 import apiClient from '../api/client';
+import { parseApiError } from '../utils/organizationUtils';
 import PageHeader from '../components/common/PageHeader';
 import LoadingSpinner from '../components/common/LoadingSpinner';
 import { Employee, EmployeeProfileUpdate, PasswordChangeRequest } from '../types';
 
 export const Profile: React.FC = () => {
-  const { user, employee, refreshProfile, isLoading } = useAuth();
+  const navigate = useNavigate();
+  const { user, employee, refreshProfile, logout, isLoading } = useAuth();
   const { showSuccess, showError } = useNotification();
 
   const [openEditDialog, setOpenEditDialog] = useState<boolean>(false);
@@ -76,20 +79,36 @@ export const Profile: React.FC = () => {
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!profileForm.firstName.trim() || !profileForm.lastName.trim()) {
+    const trimmedFirst = profileForm.firstName.trim();
+    const trimmedLast = profileForm.lastName.trim();
+    const trimmedPhone = (profileForm.phone || '').trim();
+
+    if (!trimmedFirst || !trimmedLast) {
       showError('First name and last name are required');
+      return;
+    }
+    if (trimmedFirst.length > 50 || trimmedLast.length > 50) {
+      showError('First and last names must not exceed 50 characters');
+      return;
+    }
+    if (trimmedPhone.length > 20 || (trimmedPhone && !/^\+?[0-9\-\s]*$/.test(trimmedPhone))) {
+      showError('Phone number may only contain digits, spaces, hyphens, and an optional leading + (max 20 characters)');
       return;
     }
 
     try {
       setSavingProfile(true);
-      await apiClient.put<Employee>('/api/employees/me/profile', profileForm);
+      await apiClient.put<Employee>('/api/employees/me/profile', {
+        firstName: trimmedFirst,
+        lastName: trimmedLast,
+        phone: trimmedPhone,
+      });
       await refreshProfile();
       showSuccess('Profile updated successfully');
       setOpenEditDialog(false);
     } catch (err: unknown) {
-      const errObj = err as { response?: { data?: { message?: string } } };
-      showError(errObj?.response?.data?.message || 'Failed to update profile');
+      const parsed = parseApiError(err, 'Failed to update profile');
+      showError(parsed.message);
     } finally {
       setSavingProfile(false);
     }
@@ -103,8 +122,13 @@ export const Profile: React.FC = () => {
       return;
     }
 
-    if (newPassword.length < 8) {
-      showError('New password must be at least 8 characters long');
+    if (newPassword.length < 8 || newPassword.length > 100) {
+      showError('New password must be between 8 and 100 characters long');
+      return;
+    }
+
+    if (newPassword === currentPassword) {
+      showError('New password cannot be the same as current password');
       return;
     }
 
@@ -120,13 +144,15 @@ export const Profile: React.FC = () => {
         newPassword,
       };
       await apiClient.put('/api/employees/me/password', payload);
-      showSuccess('Password updated successfully');
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
+      showSuccess('Password updated successfully. Please sign in with your new password.');
+      await logout();
+      navigate('/login', { replace: true });
     } catch (err: unknown) {
-      const errObj = err as { response?: { data?: { message?: string } } };
-      showError(errObj?.response?.data?.message || 'Failed to change password');
+      const parsed = parseApiError(err, 'Failed to change password');
+      showError(parsed.message);
     } finally {
       setChangingPassword(false);
     }

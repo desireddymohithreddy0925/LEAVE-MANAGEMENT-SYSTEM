@@ -25,7 +25,7 @@ import { useNavigate } from 'react-router-dom';
 import { AxiosError } from 'axios';
 import apiClient from '../api/client';
 import { LeaveType, LeaveBalance, OverlapCheckResponse } from '../types';
-import { parseApiError } from '../utils/organizationUtils';
+import { getLocalIsoDate, parseApiError } from '../utils/organizationUtils';
 import { useNotification } from '../context/NotificationContext';
 import PageHeader from '../components/common/PageHeader';
 
@@ -67,26 +67,37 @@ export const ApplyLeave: React.FC = () => {
   const isSubmittingRef = useRef<boolean>(false);
   const idempotencyKeyRef = useRef<string>(generateIdempotencyKey());
 
-  const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
+  const todayStr = useMemo(() => getLocalIsoDate(), []);
+  const currentYear = useMemo(() => new Date().getFullYear(), []);
+  const targetYear = useMemo(() => {
+    const parsedYear = startDate ? Number(startDate.slice(0, 4)) : currentYear;
+    return Number.isInteger(parsedYear) && parsedYear >= 1900 && parsedYear <= 2100
+      ? parsedYear
+      : currentYear;
+  }, [startDate, currentYear]);
+
+  const fetchBalancesForYear = React.useCallback(async (yearToLoad: number) => {
+    return apiClient
+      .get<LeaveBalance[]>('/api/leave-balances/me', { params: { year: yearToLoad } })
+      .catch(async (err: AxiosError) => {
+        if (err.response?.status === 404) return { data: [] as LeaveBalance[] };
+        if (err.response?.status === 400 && yearToLoad === new Date().getFullYear()) {
+          return apiClient.get<LeaveBalance[]>('/api/leave-balances/me').catch((nested: AxiosError) => {
+            if (nested.response?.status === 404) return { data: [] as LeaveBalance[] };
+            throw nested;
+          });
+        }
+        throw err;
+      });
+  }, []);
 
   const loadFormDependencies = React.useCallback(async () => {
     setLoadingData(true);
     setLoadError(null);
     try {
-      const currentYear = new Date().getFullYear();
       const [typesRes, balancesRes] = await Promise.all([
         apiClient.get<LeaveType[]>('/api/leave-types?active=true'),
-        apiClient
-          .get<LeaveBalance[]>('/api/leave-balances/me', { params: { year: currentYear } })
-          .catch(async (err: AxiosError) => {
-            if (err.response?.status === 400 || err.response?.status === 404) {
-              return apiClient.get<LeaveBalance[]>('/api/leave-balances/me').catch((nested: AxiosError) => {
-                if (nested.response?.status === 404) return { data: [] as LeaveBalance[] };
-                throw nested;
-              });
-            }
-            throw err;
-          }),
+        fetchBalancesForYear(targetYear),
       ]);
 
       const activeTypes = typesRes.data || [];
@@ -106,9 +117,9 @@ export const ApplyLeave: React.FC = () => {
     } finally {
       setLoadingData(false);
     }
-  }, [showError]);
+  }, [fetchBalancesForYear, targetYear, showError]);
 
-  // Load active leave types and employee's real leave balances
+  // Load active leave types and employee's real leave balances for the selected target year
   useEffect(() => {
     loadFormDependencies();
   }, [loadFormDependencies]);
@@ -118,15 +129,13 @@ export const ApplyLeave: React.FC = () => {
     idempotencyKeyRef.current = generateIdempotencyKey();
   }, [selectedTypeId, startDate, endDate, reason]);
 
-  // Find balance matching selected leave type and target year (falls back to any matching leave type)
+  // Find balance matching selected leave type and target year accurately
   const selectedBalance = useMemo<LeaveBalance | undefined>(() => {
     if (!selectedTypeId) return undefined;
-    const targetYear = startDate ? Number(startDate.slice(0, 4)) : new Date().getFullYear();
-    return (
-      balances.find((b) => b.leaveType?.id === Number(selectedTypeId) && b.year === targetYear) ||
-      balances.find((b) => b.leaveType?.id === Number(selectedTypeId))
+    return balances.find(
+      (b) => b.leaveType?.id === Number(selectedTypeId) && b.year === targetYear
     );
-  }, [balances, selectedTypeId, startDate]);
+  }, [balances, selectedTypeId, targetYear]);
 
   const availableQuota = selectedBalance
     ? selectedBalance.available ?? selectedBalance.availableDays ?? 0
@@ -167,8 +176,13 @@ export const ApplyLeave: React.FC = () => {
         })
         .then((res) => {
           if (res.data?.overlapping) {
+            const conflicts = res.data.conflictingRequests;
+            const conflictDetail =
+              conflicts && conflicts.length > 0
+                ? ` (${conflicts.map((c) => `${c.startDate} to ${c.endDate} [${c.status}]`).join(', ')})`
+                : '';
             setOverlapWarning(
-              res.data.message || 'You already have a pending or approved leave overlapping these dates.'
+              `${res.data.message || 'You already have a pending or approved leave overlapping these dates.'}${conflictDetail}`
             );
           } else {
             setOverlapWarning(null);
@@ -425,7 +439,9 @@ export const ApplyLeave: React.FC = () => {
                   sx={{ mb: 3 }}
                 >
                   {leaveTypes.map((type) => {
-                    const bal = balances.find((b) => b.leaveType?.id === type.id);
+                    const bal = balances.find(
+                      (b) => b.leaveType?.id === type.id && b.year === targetYear
+                    );
                     const avail = bal ? bal.available ?? bal.availableDays ?? 0 : null;
                     return (
                       <MenuItem key={type.id} value={type.id}>

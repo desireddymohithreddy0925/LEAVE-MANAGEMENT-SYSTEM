@@ -42,7 +42,7 @@ import apiClient from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useNotification } from '../context/NotificationContext';
 import { LeaveBalance, LeaveRequest, LeaveType, Page } from '../types';
-import { parseApiError } from '../utils/organizationUtils';
+import { getLocalIsoDate, parseApiError } from '../utils/organizationUtils';
 import LoadingSpinner from '../components/common/LoadingSpinner';
 import PageHeader from '../components/common/PageHeader';
 import LeaveStatusChip from '../components/common/LeaveStatusChip';
@@ -81,14 +81,14 @@ export const Dashboard: React.FC = () => {
             throw err;
           }),
         apiClient
-          .get<Page<LeaveRequest>>('/api/leave-requests/me?page=0&size=10&sort=appliedAt,desc')
+          .get<Page<LeaveRequest>>('/api/leave-requests/me?page=0&size=50&sort=appliedAt,desc')
           .catch(async (err: AxiosError) => {
             if (err.response?.status === 400) {
-              return apiClient.get<Page<LeaveRequest>>('/api/leave-requests/me?page=0&size=10');
+              return apiClient.get<Page<LeaveRequest>>('/api/leave-requests/me?page=0&size=50');
             }
             if (err.response?.status === 404) {
               return {
-                data: { content: [] as LeaveRequest[], totalElements: 0, totalPages: 0, number: 0, size: 10 },
+                data: { content: [] as LeaveRequest[], totalElements: 0, totalPages: 0, number: 0, size: 50 },
               };
             }
             throw err;
@@ -131,7 +131,9 @@ export const Dashboard: React.FC = () => {
   }, [balances]);
 
   const pendingLeaves = useMemo(() => {
-    return recentLeaves.filter((l) => l.status === 'PENDING');
+    return recentLeaves.filter(
+      (l) => l.status === 'PENDING' || l.status === 'PARTIALLY_APPROVED'
+    );
   }, [recentLeaves]);
 
   const pendingDaysCount = useMemo(() => {
@@ -140,7 +142,7 @@ export const Dashboard: React.FC = () => {
 
   // Upcoming approved leaves for the employee
   const upcomingApprovedLeaves = useMemo(() => {
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = getLocalIsoDate();
     return recentLeaves
       .filter((l) => l.status === 'APPROVED' && l.endDate >= todayStr)
       .sort((a, b) => a.startDate.localeCompare(b.startDate));
@@ -153,11 +155,10 @@ export const Dashboard: React.FC = () => {
   const formatDaysUntil = (dateStr: string): string => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-    const target = new Date(dateStr);
-    target.setHours(0, 0, 0, 0);
+    const target = new Date(`${dateStr}T00:00:00`);
     const diffTime = target.getTime() - today.getTime();
     const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-    if (diffDays === 0) return 'Today';
+    if (diffDays <= 0) return diffDays === 0 ? 'Today' : 'In progress';
     if (diffDays === 1) return 'Tomorrow';
     return `In ${diffDays} days`;
   };
@@ -860,7 +861,10 @@ export const Dashboard: React.FC = () => {
               ) : (
                 recentLeaves.slice(0, 6).map((leave) => {
                   const days = leave.requestedDays ?? leave.days ?? 1;
-                  const isPending = leave.status === 'PENDING';
+                  const isCancellable =
+                    leave.status === 'PENDING' ||
+                    leave.status === 'PARTIALLY_APPROVED' ||
+                    leave.status === 'APPROVED';
 
                   return (
                     <TableRow key={leave.id} hover sx={{ '&:last-child td, &:last-child th': { border: 0 } }}>
@@ -904,7 +908,7 @@ export const Dashboard: React.FC = () => {
                         <LeaveStatusChip status={leave.status} />
                       </TableCell>
                       <TableCell align="right">
-                        {isPending ? (
+                        {isCancellable ? (
                           <Button
                             size="small"
                             variant="outlined"

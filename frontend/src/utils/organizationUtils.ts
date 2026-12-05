@@ -80,3 +80,14 @@ export const formatSalary = (salary?: number | null): string => {
     maximumFractionDigits: 0,
   }).format(Number(salary));
 };
+
+/**
+ * Formats a Date in the user's local calendar timezone as YYYY-MM-DD,
+ * avoiding off-by-one UTC date shifts from Date#toISOString().
+ */
+export const getLocalIsoDate = (date: Date = new Date()): string => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
