@@ -1,5 +1,6 @@
 import React from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 import ProtectedRoute from './ProtectedRoute';
 import MainLayout from '../components/layout/MainLayout';
 import Login from '../pages/Login';
@@ -19,6 +20,15 @@ import RolesPermissions from '../pages/RolesPermissions';
 import Unauthorized from '../pages/Unauthorized';
 import NotFound from '../pages/NotFound';
 
+const RoleDefaultRedirect: React.FC = () => {
+  const { isAdmin, isHR, isManager, isEmployee } = useAuth();
+  if (!isEmployee && !isAdmin) {
+    if (isManager) return <Navigate to="/manager" replace />;
+    if (isHR) return <Navigate to="/manager/approvals" replace />;
+  }
+  return <Navigate to="/dashboard" replace />;
+};
+
 export const AppRoutes: React.FC = () => {
   return (
     <Routes>
@@ -37,7 +47,7 @@ export const AppRoutes: React.FC = () => {
           </ProtectedRoute>
         }
       >
-        <Route index element={<Navigate to="/dashboard" replace />} />
+        <Route index element={<RoleDefaultRedirect />} />
         
         {/* Core Employee & Organization Routes */}
         <Route path="dashboard" element={<Dashboard />} />

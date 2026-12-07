@@ -89,6 +89,7 @@ export const DepartmentManagement: React.FC = () => {
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [hierarchyWarning, setHierarchyWarning] = useState<string | null>(null);
 
   // Filters
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -127,11 +128,14 @@ export const DepartmentManagement: React.FC = () => {
     setErrorMsg(null);
 
     try {
+      setHierarchyWarning(null);
       const [deptRes, hierarchyRes, empRes] = await Promise.all([
         apiClient.get<Department[]>('/api/departments'),
-        apiClient.get<DepartmentHierarchy[]>('/api/departments/hierarchy').catch(() => ({
-          data: [] as DepartmentHierarchy[],
-        })),
+        apiClient.get<DepartmentHierarchy[]>('/api/departments/hierarchy').catch((hierErr) => {
+          const parsed = parseApiError(hierErr, 'Department hierarchy tree failed to load.');
+          setHierarchyWarning(parsed.message);
+          return { data: [] as DepartmentHierarchy[] };
+        }),
         apiClient
           .get<Page<Employee>>('/api/employees', {
             params: { page: 0, size: 200, sort: 'firstName,asc' },
@@ -532,6 +536,12 @@ export const DepartmentManagement: React.FC = () => {
                 </Typography>
               </Grid>
             </Grid>
+
+            {hierarchyWarning && (
+              <Alert severity="warning" sx={{ mb: 2, borderRadius: '8px' }}>
+                {hierarchyWarning}
+              </Alert>
+            )}
 
             {errorMsg && (
               <Alert

@@ -23,6 +23,8 @@ import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
 import CancelOutlinedIcon from '@mui/icons-material/CancelOutlined';
 import VerifiedUserOutlinedIcon from '@mui/icons-material/VerifiedUserOutlined';
 import apiClient from '../../api/client';
+import { useAuth } from '../../context/AuthContext';
+import { getDualApprovalActionState } from '../../utils/organizationUtils';
 import { LeaveBalance, LeaveRequest, LeaveSignoff } from '../../types';
 import LeaveStatusChip from '../common/LeaveStatusChip';
 import { findMatchingLeaveBalance } from './LeaveApprovalDecisionDialogs';
@@ -55,6 +57,7 @@ export const TeamLeaveDetailModal: React.FC<TeamLeaveDetailModalProps> = ({
   onApproveClick,
   onRejectClick,
 }) => {
+  const { isAdmin, isHR, isManager, employee: authEmployee } = useAuth();
   const [detailedRequest, setDetailedRequest] = useState<LeaveRequest | null>(request);
   const [signoffs, setSignoffs] = useState<LeaveSignoff[]>([]);
   const [matchingBalance, setMatchingBalance] = useState<LeaveBalance | null>(null);
@@ -106,10 +109,18 @@ export const TeamLeaveDetailModal: React.FC<TeamLeaveDetailModalProps> = ({
   }, [request]);
 
   const activeReq = detailedRequest || request;
-  const isActionable =
-    activeReq && (activeReq.status === 'PENDING' || activeReq.status === 'PARTIALLY_APPROVED');
-  const isSelfRequest =
-    Boolean(currentEmployeeId && activeReq?.employee?.id && activeReq.employee.id === currentEmployeeId);
+  const effectiveEmployeeId = currentEmployeeId ?? authEmployee?.id;
+  const decisionState = activeReq
+    ? getDualApprovalActionState(activeReq, {
+        isAdmin,
+        isHR,
+        isManager,
+        currentEmployeeId: effectiveEmployeeId,
+      })
+    : null;
+  const isActionable = Boolean(decisionState?.isPendingOrPartial);
+  const isSelfRequest = Boolean(decisionState?.isSelf);
+  const alreadySignedStage = Boolean(decisionState?.alreadySignedByCurrentRole);
 
   const requestedDays = activeReq ? activeReq.requestedDays ?? activeReq.days ?? 1 : 0;
   const avail = matchingBalance ? matchingBalance.available ?? matchingBalance.availableDays ?? 0 : null;
@@ -410,6 +421,23 @@ export const TeamLeaveDetailModal: React.FC<TeamLeaveDetailModalProps> = ({
                 Segregation of duties policy prevents approving or rejecting your own leave application.
               </Alert>
             )}
+
+            {!isSelfRequest && alreadySignedStage && isActionable && (
+              <Alert
+                severity="info"
+                sx={{
+                  backgroundColor: '#FAF9F6',
+                  color: '#334155',
+                  border: '1px solid #EAE6DF',
+                  fontSize: '0.825rem',
+                }}
+              >
+                Your role stage approval has already been recorded.{' '}
+                {decisionState?.awaitingCounterpartLabel
+                  ? `${decisionState.awaitingCounterpartLabel}.`
+                  : 'Awaiting counterpart dual approval.'}
+              </Alert>
+            )}
           </Stack>
         )}
       </DialogContent>
@@ -421,7 +449,7 @@ export const TeamLeaveDetailModal: React.FC<TeamLeaveDetailModalProps> = ({
             <Button
               variant="contained"
               size="small"
-              disabled={isSelfRequest}
+              disabled={isSelfRequest || alreadySignedStage}
               startIcon={<CheckCircleOutlineIcon fontSize="small" />}
               onClick={() => onApproveClick(activeReq)}
               sx={{
@@ -438,7 +466,7 @@ export const TeamLeaveDetailModal: React.FC<TeamLeaveDetailModalProps> = ({
               variant="outlined"
               size="small"
               color="error"
-              disabled={isSelfRequest}
+              disabled={isSelfRequest || alreadySignedStage}
               startIcon={<CancelOutlinedIcon fontSize="small" />}
               onClick={() => onRejectClick(activeReq)}
               sx={{

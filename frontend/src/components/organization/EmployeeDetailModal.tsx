@@ -36,9 +36,12 @@ import ToggleOnOutlinedIcon from '@mui/icons-material/ToggleOnOutlined';
 import apiClient from '../../api/client';
 import { Department, Employee, RoleType } from '../../types';
 import {
+  canManagerViewEmployeeRecord,
+  canViewEmployeeSensitiveFields,
   formatEmployeeName,
   formatSalary,
   getEmployeeInitials,
+  maskPhoneForDisplay,
   parseApiError,
 } from '../../utils/organizationUtils';
 import { useAuth } from '../../context/AuthContext';
@@ -50,7 +53,7 @@ interface EmployeeDetailModalProps {
   onClose: () => void;
   onEdit: (employee: Employee) => void;
   onAssignManager: (employee: Employee) => void;
-  onViewHierarchy: (employee: Employee) => void;
+  onViewHierarchy?: (employee: Employee) => void;
   onViewLeaves?: (employee: Employee) => void;
   onDeleteRequest: (employee: Employee) => void;
   onEmployeeUpdated: () => void;
@@ -75,11 +78,19 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
   onDeleteRequest,
   onEmployeeUpdated,
 }) => {
-  const { isAdmin, isHR } = useAuth();
+  const { employee: currentEmployee, isAdmin, isHR, isManager } = useAuth();
   const { showSuccess, showError } = useNotification();
 
   const canManageEmployees = isAdmin || isHR;
   const canManageRoles = isAdmin;
+  const canInspectPrivateRecord = employee
+    ? canManagerViewEmployeeRecord(employee, {
+        isAdmin,
+        isHR,
+        isManager,
+        currentEmployeeId: currentEmployee?.id,
+      })
+    : false;
 
   const [detail, setDetail] = useState<Employee | null>(employee);
   const [loadingFresh, setLoadingFresh] = useState(false);
@@ -102,6 +113,11 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
     setRoleConfirmOpen(false);
     setStatusConfirmOpen(false);
 
+    if (!canInspectPrivateRecord) {
+      setLoadingFresh(false);
+      return;
+    }
+
     let cancelled = false;
     setLoadingFresh(true);
     apiClient
@@ -122,7 +138,7 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [employee]);
+  }, [employee, canInspectPrivateRecord]);
 
   if (!detail) return null;
 
@@ -334,7 +350,16 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
                       Phone Number
                     </Typography>
                     <Typography variant="body2" sx={{ fontWeight: 500, color: '#181A1D' }}>
-                      {detail.phone || 'Not provided'}
+                      {canViewEmployeeSensitiveFields(detail, {
+                        isAdmin,
+                        isHR,
+                        isManager,
+                        currentEmployeeId: currentEmployee?.id,
+                      })
+                        ? detail.phone || 'Not provided'
+                        : detail.phone
+                        ? maskPhoneForDisplay(detail.phone)
+                        : 'Protected'}
                     </Typography>
                   </Box>
                 </Stack>
@@ -347,7 +372,14 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
                     <Typography variant="caption" sx={{ color: '#6B7280', display: 'block' }}>
                       Annual Compensation
                     </Typography>
-                    {detail.salary !== null && detail.salary !== undefined ? (
+                    {canViewEmployeeSensitiveFields(detail, {
+                      isAdmin,
+                      isHR,
+                      isManager,
+                      currentEmployeeId: currentEmployee?.id,
+                    }) &&
+                    detail.salary !== null &&
+                    detail.salary !== undefined ? (
                       <Typography variant="body2" sx={{ fontWeight: 600, color: '#181A1D' }}>
                         {formatSalary(detail.salary)}
                       </Typography>
@@ -646,19 +678,21 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
         }}
       >
         <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
-          <Button
-            size="small"
-            variant="outlined"
-            startIcon={<AccountTreeOutlinedIcon />}
-            onClick={() => {
-              onClose();
-              onViewHierarchy(detail);
-            }}
-            sx={{ borderColor: '#D6CFC2', color: '#111315' }}
-          >
-            View Hierarchy
-          </Button>
-          {onViewLeaves && (
+          {onViewHierarchy && canInspectPrivateRecord && (
+            <Button
+              size="small"
+              variant="outlined"
+              startIcon={<AccountTreeOutlinedIcon />}
+              onClick={() => {
+                onClose();
+                onViewHierarchy(detail);
+              }}
+              sx={{ borderColor: '#D6CFC2', color: '#111315' }}
+            >
+              View Hierarchy
+            </Button>
+          )}
+          {onViewLeaves && canInspectPrivateRecord && (
             <Button
               size="small"
               variant="outlined"
@@ -669,7 +703,7 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
               }}
               sx={{ borderColor: '#D6CFC2', color: '#111315' }}
             >
-              Leave & Balances
+              Leave &amp; Balances
             </Button>
           )}
         </Stack>

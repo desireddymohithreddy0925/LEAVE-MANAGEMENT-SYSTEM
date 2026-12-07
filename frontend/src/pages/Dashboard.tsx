@@ -72,9 +72,14 @@ export const Dashboard: React.FC = () => {
         apiClient
           .get<LeaveBalance[]>('/api/leave-balances/me', { params: { year: currentYear } })
           .catch(async (err: AxiosError) => {
+            if (err.response?.status === 403) {
+              return { data: [] as LeaveBalance[] };
+            }
             if (err.response?.status === 400 || err.response?.status === 404) {
               return apiClient.get<LeaveBalance[]>('/api/leave-balances/me').catch((nestedErr: AxiosError) => {
-                if (nestedErr.response?.status === 404) return { data: [] as LeaveBalance[] };
+                if (nestedErr.response?.status === 403 || nestedErr.response?.status === 404) {
+                  return { data: [] as LeaveBalance[] };
+                }
                 throw nestedErr;
               });
             }
@@ -86,7 +91,7 @@ export const Dashboard: React.FC = () => {
             if (err.response?.status === 400) {
               return apiClient.get<Page<LeaveRequest>>('/api/leave-requests/me?page=0&size=50');
             }
-            if (err.response?.status === 404) {
+            if (err.response?.status === 403 || err.response?.status === 404) {
               return {
                 data: { content: [] as LeaveRequest[], totalElements: 0, totalPages: 0, number: 0, size: 50 },
               };

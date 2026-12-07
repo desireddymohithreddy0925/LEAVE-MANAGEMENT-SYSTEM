@@ -1,4 +1,4 @@
-import { ApiErrorResponse, Employee } from '../types';
+import { ApiErrorResponse, Employee, LeaveRequest } from '../types';
 
 export interface ParsedApiError {
   message: string;
@@ -90,4 +90,109 @@ export const getLocalIsoDate = (date: Date = new Date()): string => {
   const month = String(date.getMonth() + 1).padStart(2, '0');
   const day = String(date.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
+};
+
+export interface ApprovalCallerContext {
+  isAdmin: boolean;
+  isHR: boolean;
+  isManager: boolean;
+  currentEmployeeId?: number | null;
+}
+
+export interface DualApprovalActionState {
+  isSelf: boolean;
+  isPendingOrPartial: boolean;
+  alreadySignedByCurrentRole: boolean;
+  canAct: boolean;
+  awaitingCounterpartLabel: string | null;
+}
+
+/**
+ * Evaluates whether the signed-in approver can act on a pending or dual-approval
+ * partially-approved leave request without triggering duplicate sign-off errors.
+ */
+export const getDualApprovalActionState = (
+  req: LeaveRequest,
+  caller: ApprovalCallerContext
+): DualApprovalActionState => {
+  const isSelf = Boolean(
+    caller.currentEmployeeId && req.employee?.id && req.employee.id === caller.currentEmployeeId
+  );
+  const isPendingOrPartial = req.status === 'PENDING' || req.status === 'PARTIALLY_APPROVED';
+
+  if (!isPendingOrPartial) {
+    return {
+      isSelf,
+      isPendingOrPartial: false,
+      alreadySignedByCurrentRole: false,
+      canAct: false,
+      awaitingCounterpartLabel: null,
+    };
+  }
+
+  let alreadySignedByCurrentRole = false;
+  let awaitingCounterpartLabel: string | null = null;
+
+  if (req.status === 'PARTIALLY_APPROVED' && req.requiresDualApproval) {
+    const managerSigned = req.managerApprovalStatus === 'APPROVED';
+    const hrSigned = req.hrApprovalStatus === 'APPROVED';
+
+    if (!managerSigned && hrSigned) {
+      awaitingCounterpartLabel = 'Awaiting Manager Sign-Off';
+    } else if (managerSigned && !hrSigned) {
+      awaitingCounterpartLabel = 'Awaiting HR Sign-Off';
+    }
+
+    if (!caller.isAdmin) {
+      const managerCanSign = Boolean(caller.isManager && !managerSigned);
+      const hrCanSign = Boolean(caller.isHR && !hrSigned);
+      alreadySignedByCurrentRole = !(managerCanSign || hrCanSign);
+    }
+  }
+
+  return {
+    isSelf,
+    isPendingOrPartial: true,
+    alreadySignedByCurrentRole,
+    canAct: !isSelf && !alreadySignedByCurrentRole,
+    awaitingCounterpartLabel,
+  };
+};
+
+/**
+ * Mirrors backend SecurityAuthorizationService#canViewEmployee visibility for Manager UX gating:
+ * ADMIN/HR can inspect all employee records; Managers may inspect self, direct reports, or managed department members.
+ */
+export const canManagerViewEmployeeRecord = (
+  target: Employee,
+  caller: ApprovalCallerContext
+): boolean => {
+  if (caller.isAdmin || caller.isHR) return true;
+  if (!caller.currentEmployeeId) return false;
+  if (target.id === caller.currentEmployeeId) return true;
+  if (caller.isManager) {
+    return (
+      target.managerId === caller.currentEmployeeId ||
+      target.department?.managerId === caller.currentEmployeeId
+    );
+  }
+  return false;
+};
+
+/**
+ * Mirrors EmployeeResponseDTO @SensitiveData access policy:
+ * Salary and raw phone are exposed only to ADMIN, HR, or the record owner.
+ */
+export const canViewEmployeeSensitiveFields = (
+  target: Employee,
+  caller: ApprovalCallerContext
+): boolean => {
+  if (caller.isAdmin || caller.isHR) return true;
+  return Boolean(caller.currentEmployeeId && target.id === caller.currentEmployeeId);
+};
+
+export const maskPhoneForDisplay = (phone?: string | null): string => {
+  if (!phone) return 'Protected';
+  if (phone.length <= 4) return '••••';
+  return `${'•'.repeat(Math.min(phone.length - 4, 8))}${phone.slice(-4)}`;
 };

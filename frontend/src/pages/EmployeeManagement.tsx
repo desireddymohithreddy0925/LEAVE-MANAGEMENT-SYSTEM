@@ -44,9 +44,12 @@ import apiClient from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { Department, Employee, Page } from '../types';
 import {
+  canManagerViewEmployeeRecord,
+  canViewEmployeeSensitiveFields,
   formatEmployeeName,
   formatSalary,
   getEmployeeInitials,
+  maskPhoneForDisplay,
   parseApiError,
 } from '../utils/organizationUtils';
 import PageHeader from '../components/common/PageHeader';
@@ -247,17 +250,20 @@ export const EmployeeManagement: React.FC = () => {
 
   const canInspectEmployeeLeaves = useCallback(
     (emp: Employee): boolean => {
-      if (isAdmin || isHR) return true;
-      if (isManager && currentEmployee?.id) {
-        return (
-          emp.managerId === currentEmployee.id ||
-          emp.department?.managerId === currentEmployee.id
-        );
-      }
-      return false;
+      return canManagerViewEmployeeRecord(emp, {
+        isAdmin,
+        isHR,
+        isManager,
+        currentEmployeeId: currentEmployee?.id,
+      });
     },
     [isAdmin, isHR, isManager, currentEmployee]
   );
+
+  const authorizedHierarchyCandidates = useMemo(() => {
+    const pool = candidateManagers.length > 0 ? candidateManagers : employees;
+    return pool.filter((emp) => canInspectEmployeeLeaves(emp));
+  }, [candidateManagers, employees, canInspectEmployeeLeaves]);
 
   const handleOpenHierarchy = (emp: Employee) => {
     setHierarchyTargetId(emp.id);
@@ -678,7 +684,16 @@ export const EmployeeManagement: React.FC = () => {
                                 {emp.email}
                               </Typography>
                               <Typography variant="caption" sx={{ color: '#6B7280' }}>
-                                {emp.phone || 'No phone'}
+                                {canViewEmployeeSensitiveFields(emp, {
+                                  isAdmin,
+                                  isHR,
+                                  isManager,
+                                  currentEmployeeId: currentEmployee?.id,
+                                })
+                                  ? emp.phone || 'No phone'
+                                  : emp.phone
+                                  ? maskPhoneForDisplay(emp.phone)
+                                  : 'Protected'}
                               </Typography>
                             </TableCell>
 
@@ -721,7 +736,14 @@ export const EmployeeManagement: React.FC = () => {
                             </TableCell>
 
                             <TableCell>
-                              {emp.salary !== null && emp.salary !== undefined ? (
+                              {canViewEmployeeSensitiveFields(emp, {
+                                isAdmin,
+                                isHR,
+                                isManager,
+                                currentEmployeeId: currentEmployee?.id,
+                              }) &&
+                              emp.salary !== null &&
+                              emp.salary !== undefined ? (
                                 <Typography variant="body2" sx={{ fontWeight: 600, color: '#181A1D' }}>
                                   {formatSalary(emp.salary)}
                                 </Typography>
@@ -767,14 +789,16 @@ export const EmployeeManagement: React.FC = () => {
                                   </IconButton>
                                 </Tooltip>
 
-                                <Tooltip title="View Reporting Hierarchy">
-                                  <IconButton
-                                    size="small"
-                                    onClick={() => handleOpenHierarchy(emp)}
-                                  >
-                                    <AccountTreeOutlinedIcon fontSize="small" />
-                                  </IconButton>
-                                </Tooltip>
+                                {canInspectEmployeeLeaves(emp) && (
+                                  <Tooltip title="View Reporting Hierarchy">
+                                    <IconButton
+                                      size="small"
+                                      onClick={() => handleOpenHierarchy(emp)}
+                                    >
+                                      <AccountTreeOutlinedIcon fontSize="small" />
+                                    </IconButton>
+                                  </Tooltip>
+                                )}
 
                                 {canInspectEmployeeLeaves(emp) && (
                                   <Tooltip title="Leave Balances & History">
@@ -875,7 +899,7 @@ export const EmployeeManagement: React.FC = () => {
                     }
                     onChange={(e) => setHierarchyTargetId(Number(e.target.value))}
                   >
-                    {(candidateManagers.length > 0 ? candidateManagers : employees).map((emp) => (
+                    {authorizedHierarchyCandidates.map((emp) => (
                       <MenuItem key={emp.id} value={String(emp.id)}>
                         {formatEmployeeName(emp)} ({emp.employeeCode})
                         {emp.department?.name ? ` — ${emp.department.name}` : ''}
@@ -929,7 +953,11 @@ export const EmployeeManagement: React.FC = () => {
           setFormOpen(true);
         }}
         onAssignManager={(emp) => setAssignTarget({ type: 'employee', employee: emp })}
-        onViewHierarchy={handleOpenHierarchy}
+        onViewHierarchy={
+          detailEmployee && canInspectEmployeeLeaves(detailEmployee)
+            ? handleOpenHierarchy
+            : undefined
+        }
         onViewLeaves={
           detailEmployee && canInspectEmployeeLeaves(detailEmployee)
             ? (emp) => setLeaveDrawerEmployee(emp)

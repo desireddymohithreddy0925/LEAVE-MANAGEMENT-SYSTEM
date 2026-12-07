@@ -14,6 +14,8 @@ import {
   LinearProgress,
   Stack,
   Divider,
+  FormControlLabel,
+  Checkbox,
 } from '@mui/material';
 import SendIcon from '@mui/icons-material/Send';
 import DateRangeOutlinedIcon from '@mui/icons-material/DateRangeOutlined';
@@ -53,6 +55,7 @@ export const ApplyLeave: React.FC = () => {
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [reason, setReason] = useState('');
+  const [requiresDualApproval, setRequiresDualApproval] = useState(false);
 
   const [loadingData, setLoadingData] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -127,7 +130,7 @@ export const ApplyLeave: React.FC = () => {
   // Reset Idempotency-Key whenever form inputs change so a modified payload gets a fresh key
   useEffect(() => {
     idempotencyKeyRef.current = generateIdempotencyKey();
-  }, [selectedTypeId, startDate, endDate, reason]);
+  }, [selectedTypeId, startDate, endDate, reason, requiresDualApproval]);
 
   // Find balance matching selected leave type and target year accurately
   const selectedBalance = useMemo<LeaveBalance | undefined>(() => {
@@ -265,6 +268,7 @@ export const ApplyLeave: React.FC = () => {
           startDate,
           endDate,
           reason: reason.trim(),
+          ...(requiresDualApproval ? { requiresDualApproval: true } : {}),
         },
         {
           headers: {
@@ -573,8 +577,41 @@ export const ApplyLeave: React.FC = () => {
                     fieldErrors.reason || `${reason.length}/500 characters`
                   }
                   inputProps={{ maxLength: 500 }}
-                  sx={{ mb: 3.5 }}
+                  sx={{ mb: 2 }}
                 />
+
+                {/* Optional Dual Approval Workflow Toggle */}
+                <Box
+                  sx={{
+                    mb: 3,
+                    p: 1.5,
+                    borderRadius: 1.5,
+                    backgroundColor: '#FAF9F6',
+                    border: '1px solid #EAE6DF',
+                  }}
+                >
+                  <FormControlLabel
+                    control={
+                      <Checkbox
+                        size="small"
+                        checked={requiresDualApproval}
+                        onChange={(e) => setRequiresDualApproval(e.target.checked)}
+                        disabled={submitting}
+                        sx={{ color: '#B8976C', '&.Mui-checked': { color: '#B8976C' } }}
+                      />
+                    }
+                    label={
+                      <Box>
+                        <Typography variant="body2" sx={{ fontWeight: 600, color: '#16181B' }}>
+                          Require Dual Sign-Off (Manager &amp; HR Approval)
+                        </Typography>
+                        <Typography variant="caption" sx={{ color: '#6B7280', display: 'block' }}>
+                          Routes the request through sequential Manager and HR approvals before final quota deduction.
+                        </Typography>
+                      </Box>
+                    }
+                  />
+                </Box>
 
                 {/* Action Buttons */}
                 <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>

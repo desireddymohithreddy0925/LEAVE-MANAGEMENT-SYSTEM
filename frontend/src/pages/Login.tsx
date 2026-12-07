@@ -52,7 +52,7 @@ export const Login: React.FC = () => {
   )?.from;
   const from = fromLocation?.pathname
     ? `${fromLocation.pathname}${fromLocation.search || ''}${fromLocation.hash || ''}`
-    : '/dashboard';
+    : '/';
 
   // Read URL query parameters for session expiration or unauthorized redirection
   useEffect(() => {

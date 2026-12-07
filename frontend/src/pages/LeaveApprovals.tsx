@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo, useCallback } from 'react';
+import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import {
   Box,
   Card,
@@ -50,8 +50,15 @@ import {
   RejectLeaveDialog,
   ApprovalOutcome,
 } from '../components/manager/LeaveApprovalDecisionDialogs';
+import { getDualApprovalActionState } from '../utils/organizationUtils';
 
-type ApprovalTabFilter = 'PENDING_QUEUE' | 'ALL' | 'APPROVED' | 'REJECTED' | 'CANCELLED';
+type ApprovalTabFilter =
+  | 'PENDING_QUEUE'
+  | 'PARTIALLY_APPROVED'
+  | 'ALL'
+  | 'APPROVED'
+  | 'REJECTED'
+  | 'CANCELLED';
 
 interface RecentBalanceUpdateBanner {
   employeeName: string;
@@ -71,6 +78,7 @@ export const LeaveApprovals: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const hasLoadedRef = useRef(false);
 
   // Filters & Pagination
   const [activeTab, setActiveTab] = useState<ApprovalTabFilter>('PENDING_QUEUE');
@@ -96,7 +104,7 @@ export const LeaveApprovals: React.FC = () => {
   const fetchTeamRequests = useCallback(
     async (isRefresh = false) => {
       if (isRefresh) setRefreshing(true);
-      else if (requests.length === 0) setLoading(true);
+      else if (!hasLoadedRef.current) setLoading(true);
       setErrorMsg(null);
 
       try {
@@ -106,15 +114,40 @@ export const LeaveApprovals: React.FC = () => {
           fetched = res.data || [];
         } else {
           // Global approvers (HR / ADMIN) fetch organization-wide queue via LEAVE_VIEW_ALL
-          const res = await apiClient.get<Page<LeaveRequest>>('/api/leave-requests', {
-            params: { page: 0, size: 100, sort: 'appliedAt,desc' },
+          const yearParams =
+            selectedYear !== 'ALL'
+              ? { startDate: `${selectedYear}-01-01`, endDate: `${selectedYear}-12-31` }
+              : {};
+          const requestsToRun = [
+            apiClient.get<Page<LeaveRequest>>('/api/leave-requests', {
+              params: { status: 'PENDING', page: 0, size: 100, sort: 'appliedAt,desc', ...yearParams },
+            }),
+            apiClient.get<Page<LeaveRequest>>('/api/leave-requests', {
+              params: { status: 'PARTIALLY_APPROVED', page: 0, size: 100, sort: 'appliedAt,desc', ...yearParams },
+            }),
+            apiClient.get<Page<LeaveRequest>>('/api/leave-requests', {
+              params: { page: 0, size: 100, sort: 'appliedAt,desc', ...yearParams },
+            }),
+          ];
+          if (activeTab === 'APPROVED' || activeTab === 'REJECTED' || activeTab === 'CANCELLED') {
+            requestsToRun.push(
+              apiClient.get<Page<LeaveRequest>>('/api/leave-requests', {
+                params: { status: activeTab, page: 0, size: 100, sort: 'appliedAt,desc', ...yearParams },
+              })
+            );
+          }
+          const responses = await Promise.all(requestsToRun);
+          const mergedMap = new Map<number, LeaveRequest>();
+          responses.forEach((resp) => {
+            (resp.data?.content || []).forEach((item) => mergedMap.set(item.id, item));
           });
-          fetched = res.data?.content || [];
+          fetched = Array.from(mergedMap.values());
         }
 
         const sorted = [...fetched].sort((a, b) =>
           (b.appliedAt || b.startDate || '').localeCompare(a.appliedAt || a.startDate || '')
         );
+        hasLoadedRef.current = true;
         setRequests(sorted);
         if (isRefresh) showSuccess('Approval queue synchronized with backend.');
       } catch (err: unknown) {
@@ -130,13 +163,12 @@ export const LeaveApprovals: React.FC = () => {
         setRefreshing(false);
       }
     },
-    [useOrganizationQueue, requests.length, showSuccess]
+    [useOrganizationQueue, activeTab, selectedYear, showSuccess]
   );
 
   useEffect(() => {
     fetchTeamRequests(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [fetchTeamRequests]);
 
   const currentYear = new Date().getFullYear();
   const yearOptions = useMemo(() => [currentYear + 1, currentYear, currentYear - 1], [currentYear]);
@@ -151,6 +183,11 @@ export const LeaveApprovals: React.FC = () => {
 
   const pendingCount = useMemo(
     () => requests.filter((r) => r.status === 'PENDING' || r.status === 'PARTIALLY_APPROVED').length,
+    [requests]
+  );
+
+  const partiallyApprovedCount = useMemo(
+    () => requests.filter((r) => r.status === 'PARTIALLY_APPROVED').length,
     [requests]
   );
 
@@ -214,7 +251,14 @@ export const LeaveApprovals: React.FC = () => {
     if (updatedRequest.status === 'APPROVED' && newAvailable !== null) {
       showSuccess(`Approved ${empName}'s ${typeName}. Balance updated to ${newAvailable} day(s) available.`);
     } else if (updatedRequest.status === 'PARTIALLY_APPROVED') {
-      showSuccess(`Sign-off recorded for ${empName}'s request #${updatedRequest.id}. Awaiting dual HR sign-off.`);
+      const awaitingLabel =
+        getDualApprovalActionState(updatedRequest, {
+          isAdmin,
+          isHR,
+          isManager,
+          currentEmployeeId: currentEmployee?.id,
+        }).awaitingCounterpartLabel || 'counterpart sign-off';
+      showSuccess(`Sign-off recorded for ${empName}'s request #${updatedRequest.id}. ${awaitingLabel}.`);
     } else {
       showSuccess(`Leave request #${updatedRequest.id} approved successfully.`);
     }
@@ -384,6 +428,7 @@ export const LeaveApprovals: React.FC = () => {
             }}
           >
             <Tab label={`Pending Review (${pendingCount})`} value="PENDING_QUEUE" />
+            <Tab label={`Partially Approved (${partiallyApprovedCount})`} value="PARTIALLY_APPROVED" />
             <Tab label={`All Requests (${requests.length})`} value="ALL" />
             <Tab label="Approved" value="APPROVED" />
             <Tab label="Rejected" value="REJECTED" />
@@ -546,9 +591,14 @@ export const LeaveApprovals: React.FC = () => {
                 ) : (
                   paginatedRequests.map((req) => {
                     const days = req.requestedDays ?? req.days ?? 1;
-                    const isActionable = req.status === 'PENDING' || req.status === 'PARTIALLY_APPROVED';
-                    const isSelf =
-                      Boolean(currentEmployee?.id && req.employee?.id && req.employee.id === currentEmployee.id);
+                    const dualState = getDualApprovalActionState(req, {
+                      isAdmin,
+                      isHR,
+                      isManager,
+                      currentEmployeeId: currentEmployee?.id,
+                    });
+                    const isActionable = dualState.isPendingOrPartial;
+                    const isSelf = dualState.isSelf;
 
                     return (
                       <TableRow
@@ -662,63 +712,85 @@ export const LeaveApprovals: React.FC = () => {
                             )}
 
                             {isActionable && (
-                              <>
+                              dualState.alreadySignedByCurrentRole && !isSelf ? (
                                 <Tooltip
                                   title={
-                                    isSelf
-                                      ? 'Segregation of duties: Cannot approve own leave request'
-                                      : 'Approve request'
+                                    dualState.awaitingCounterpartLabel ||
+                                    'Signed off by your role stage'
                                   }
                                 >
-                                  <span>
-                                    <Button
-                                      size="small"
-                                      variant="contained"
-                                      disabled={isSelf}
-                                      startIcon={<CheckCircleOutlineIcon style={{ fontSize: 15 }} />}
-                                      onClick={() => setApproveTarget(req)}
-                                      sx={{
-                                        fontSize: '0.725rem',
-                                        py: 0.35,
-                                        px: 1.25,
-                                        backgroundColor: '#235A36',
-                                        color: '#FFFFFF',
-                                        '&:hover': { backgroundColor: '#1B462A' },
-                                      }}
-                                    >
-                                      Approve
-                                    </Button>
-                                  </span>
+                                  <Chip
+                                    size="small"
+                                    label={dualState.awaitingCounterpartLabel || 'Stage Signed Off'}
+                                    sx={{
+                                      height: 24,
+                                      fontSize: '0.7rem',
+                                      fontWeight: 600,
+                                      backgroundColor: '#FAF9F6',
+                                      color: '#8C6E45',
+                                      border: '1px solid #EAE6DF',
+                                    }}
+                                  />
                                 </Tooltip>
+                              ) : (
+                                <>
+                                  <Tooltip
+                                    title={
+                                      isSelf
+                                        ? 'Segregation of duties: Cannot approve own leave request'
+                                        : 'Approve request'
+                                    }
+                                  >
+                                    <span>
+                                      <Button
+                                        size="small"
+                                        variant="contained"
+                                        disabled={isSelf}
+                                        startIcon={<CheckCircleOutlineIcon style={{ fontSize: 15 }} />}
+                                        onClick={() => setApproveTarget(req)}
+                                        sx={{
+                                          fontSize: '0.725rem',
+                                          py: 0.35,
+                                          px: 1.25,
+                                          backgroundColor: '#235A36',
+                                          color: '#FFFFFF',
+                                          '&:hover': { backgroundColor: '#1B462A' },
+                                        }}
+                                      >
+                                        Approve
+                                      </Button>
+                                    </span>
+                                  </Tooltip>
 
-                                <Tooltip
-                                  title={
-                                    isSelf
-                                      ? 'Segregation of duties: Cannot reject own leave request'
-                                      : 'Reject request with mandatory reason'
-                                  }
-                                >
-                                  <span>
-                                    <Button
-                                      size="small"
-                                      variant="outlined"
-                                      disabled={isSelf}
-                                      startIcon={<CancelOutlinedIcon style={{ fontSize: 15 }} />}
-                                      onClick={() => setRejectTarget(req)}
-                                      sx={{
-                                        fontSize: '0.725rem',
-                                        py: 0.35,
-                                        px: 1.25,
-                                        borderColor: '#ECCACA',
-                                        color: '#8C2D2D',
-                                        '&:hover': { backgroundColor: '#FAF0F0', borderColor: '#8C2D2D' },
-                                      }}
-                                    >
-                                      Reject
-                                    </Button>
-                                  </span>
-                                </Tooltip>
-                              </>
+                                  <Tooltip
+                                    title={
+                                      isSelf
+                                        ? 'Segregation of duties: Cannot reject own leave request'
+                                        : 'Reject request with mandatory reason'
+                                    }
+                                  >
+                                    <span>
+                                      <Button
+                                        size="small"
+                                        variant="outlined"
+                                        disabled={isSelf}
+                                        startIcon={<CancelOutlinedIcon style={{ fontSize: 15 }} />}
+                                        onClick={() => setRejectTarget(req)}
+                                        sx={{
+                                          fontSize: '0.725rem',
+                                          py: 0.35,
+                                          px: 1.25,
+                                          borderColor: '#ECCACA',
+                                          color: '#8C2D2D',
+                                          '&:hover': { backgroundColor: '#FAF0F0', borderColor: '#8C2D2D' },
+                                        }}
+                                      >
+                                        Reject
+                                      </Button>
+                                    </span>
+                                  </Tooltip>
+                                </>
+                              )
                             )}
                           </Stack>
                         </TableCell>

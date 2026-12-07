@@ -49,6 +49,7 @@ import { Employee, LeaveRequest, TeamHierarchy } from '../types';
 import LoadingSpinner from '../components/common/LoadingSpinner';
 import PageHeader from '../components/common/PageHeader';
 import LeaveStatusChip from '../components/common/LeaveStatusChip';
+import { getDualApprovalActionState, parseApiError } from '../utils/organizationUtils';
 import TeamLeaveCalendar from '../components/manager/TeamLeaveCalendar';
 import EmployeeLeaveDrawer from '../components/manager/EmployeeLeaveDrawer';
 import TeamLeaveDetailModal from '../components/manager/TeamLeaveDetailModal';
@@ -79,13 +80,14 @@ const addDaysIso = (baseIso: string, days: number): string => {
 
 export const ManagerDashboard: React.FC = () => {
   const navigate = useNavigate();
-  const { employee } = useAuth();
+  const { employee, isAdmin, isHR, isManager } = useAuth();
   const { showSuccess, showError } = useNotification();
 
   // Backend data state
   const [teamMembers, setTeamMembers] = useState<Employee[]>([]);
   const [teamLeaves, setTeamLeaves] = useState<LeaveRequest[]>([]);
   const [teamHierarchy, setTeamHierarchy] = useState<TeamHierarchy | null>(null);
+  const [hierarchyWarning, setHierarchyWarning] = useState<string | null>(null);
 
   // Loading & error state
   const [loading, setLoading] = useState(true);
@@ -115,10 +117,15 @@ export const ManagerDashboard: React.FC = () => {
       setErrorMsg(null);
 
       try {
+        setHierarchyWarning(null);
         const [teamRes, leavesRes, hierarchyRes] = await Promise.all([
           apiClient.get<Employee[]>('/api/managers/me/team'),
           apiClient.get<LeaveRequest[]>('/api/managers/me/leave-requests'),
-          apiClient.get<TeamHierarchy>('/api/managers/me/team-hierarchy').catch(() => ({ data: null })),
+          apiClient.get<TeamHierarchy>('/api/managers/me/team-hierarchy').catch((hierErr) => {
+            const parsed = parseApiError(hierErr, 'Sub-team reporting hierarchy is temporarily unavailable.');
+            setHierarchyWarning(parsed.message);
+            return { data: null };
+          }),
         ]);
 
         setTeamMembers(teamRes.data || []);
@@ -265,7 +272,11 @@ export const ManagerDashboard: React.FC = () => {
     if (updatedRequest.status === 'APPROVED' && newAvail !== null) {
       showSuccess(`Approved ${empName}'s request. Remaining quota updated to ${newAvail} day(s).`);
     } else if (updatedRequest.status === 'PARTIALLY_APPROVED') {
-      showSuccess(`Sign-off recorded for ${empName}'s request #${updatedRequest.id}. Awaiting dual HR approval.`);
+      const awaitingStage =
+        updatedRequest.managerApprovalStatus === 'APPROVED' && updatedRequest.hrApprovalStatus !== 'APPROVED'
+          ? 'HR dual approval'
+          : 'Manager sign-off';
+      showSuccess(`Sign-off recorded for ${empName}'s request #${updatedRequest.id}. Awaiting ${awaitingStage}.`);
     } else {
       showSuccess(`Approved ${empName}'s leave request.`);
     }
@@ -681,6 +692,12 @@ export const ManagerDashboard: React.FC = () => {
                       <TableBody>
                         {pendingApprovals.map((req) => {
                           const days = req.requestedDays ?? req.days ?? 1;
+                          const decisionState = getDualApprovalActionState(req, {
+                            isAdmin,
+                            isHR,
+                            isManager,
+                            currentEmployeeId: employee?.id,
+                          });
                           return (
                             <TableRow key={req.id} hover sx={{ '&:last-child td': { border: 0 } }}>
                               <TableCell>
@@ -750,36 +767,61 @@ export const ManagerDashboard: React.FC = () => {
                                       </IconButton>
                                     </Tooltip>
                                   )}
-                                  <Button
-                                    size="small"
-                                    variant="contained"
-                                    onClick={() => setApproveTarget(req)}
-                                    sx={{
-                                      fontSize: '0.725rem',
-                                      py: 0.4,
-                                      px: 1.25,
-                                      backgroundColor: '#235A36',
-                                      color: '#FFFFFF',
-                                      '&:hover': { backgroundColor: '#1B462A' },
-                                    }}
-                                  >
-                                    Approve
-                                  </Button>
-                                  <Button
-                                    size="small"
-                                    variant="outlined"
-                                    onClick={() => setRejectTarget(req)}
-                                    sx={{
-                                      fontSize: '0.725rem',
-                                      py: 0.4,
-                                      px: 1.25,
-                                      borderColor: '#ECCACA',
-                                      color: '#8C2D2D',
-                                      '&:hover': { backgroundColor: '#FAF0F0', borderColor: '#8C2D2D' },
-                                    }}
-                                  >
-                                    Reject
-                                  </Button>
+                                  {decisionState.canAct ? (
+                                    <>
+                                      <Button
+                                        size="small"
+                                        variant="contained"
+                                        onClick={() => setApproveTarget(req)}
+                                        sx={{
+                                          fontSize: '0.725rem',
+                                          py: 0.4,
+                                          px: 1.25,
+                                          backgroundColor: '#235A36',
+                                          color: '#FFFFFF',
+                                          '&:hover': { backgroundColor: '#1B462A' },
+                                        }}
+                                      >
+                                        Approve
+                                      </Button>
+                                      <Button
+                                        size="small"
+                                        variant="outlined"
+                                        onClick={() => setRejectTarget(req)}
+                                        sx={{
+                                          fontSize: '0.725rem',
+                                          py: 0.4,
+                                          px: 1.25,
+                                          borderColor: '#ECCACA',
+                                          color: '#8C2D2D',
+                                          '&:hover': { backgroundColor: '#FAF0F0', borderColor: '#8C2D2D' },
+                                        }}
+                                      >
+                                        Reject
+                                      </Button>
+                                    </>
+                                  ) : (
+                                    <Tooltip
+                                      title={
+                                        decisionState.isSelf
+                                          ? 'Segregation of duties: Cannot approve own leave request'
+                                          : decisionState.awaitingCounterpartLabel || 'Signed off by your role stage'
+                                      }
+                                    >
+                                      <Chip
+                                        size="small"
+                                        label={decisionState.awaitingCounterpartLabel || 'Stage Signed Off'}
+                                        sx={{
+                                          height: 24,
+                                          fontSize: '0.7rem',
+                                          fontWeight: 600,
+                                          backgroundColor: '#FAF9F6',
+                                          color: '#8C6E45',
+                                          border: '1px solid #EAE6DF',
+                                        }}
+                                      />
+                                    </Tooltip>
+                                  )}
                                 </Stack>
                               </TableCell>
                             </TableRow>
@@ -1266,6 +1308,11 @@ export const ManagerDashboard: React.FC = () => {
             </TableContainer>
           </Card>
 
+          {hierarchyWarning && (
+            <Alert severity="warning" sx={{ borderRadius: '10px' }}>
+              {hierarchyWarning}
+            </Alert>
+          )}
           {/* Reporting Hierarchy Sub-Teams Summary (if subordinate managers exist) */}
           {teamHierarchy && teamHierarchy.subordinateTeams && teamHierarchy.subordinateTeams.length > 0 && (
             <Card sx={{ border: '1px solid #EAE6DF', backgroundColor: '#FFFFFF' }}>
