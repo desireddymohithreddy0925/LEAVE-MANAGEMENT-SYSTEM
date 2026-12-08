@@ -217,6 +217,10 @@ public class LeaveWorkflowIntegrationTest {
         while (d.getDayOfWeek() != DayOfWeek.MONDAY) {
             d = d.plusDays(1);
         }
+        // Keep the full Mon-Fri workweek within a single calendar year
+        if (d.getYear() != d.plusDays(4).getYear()) {
+            d = d.plusWeeks(1);
+        }
         return d;
     }
 
@@ -224,6 +228,10 @@ public class LeaveWorkflowIntegrationTest {
         LocalDate d = from;
         while (d.getDayOfWeek() != DayOfWeek.SATURDAY) {
             d = d.plusDays(1);
+        }
+        // Keep Sat-Sun within a single calendar year
+        if (d.getYear() != d.plusDays(1).getYear()) {
+            d = d.plusWeeks(1);
         }
         return d;
     }
