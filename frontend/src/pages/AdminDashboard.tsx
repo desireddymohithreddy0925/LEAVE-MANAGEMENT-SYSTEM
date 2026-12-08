@@ -38,11 +38,13 @@ import ShieldOutlinedIcon from '@mui/icons-material/ShieldOutlined';
 import LockOpenOutlinedIcon from '@mui/icons-material/LockOpenOutlined';
 import RefreshOutlinedIcon from '@mui/icons-material/RefreshOutlined';
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
+import CancelOutlinedIcon from '@mui/icons-material/CancelOutlined';
 import SearchIcon from '@mui/icons-material/Search';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined';
 import { useNavigate } from 'react-router-dom';
 import apiClient from '../api/client';
+import { useAuth } from '../context/AuthContext';
 import { useNotification } from '../context/NotificationContext';
 import {
   AuditLogEntry,
@@ -90,17 +92,22 @@ const statusStyle = (status: string) => {
   if (status === 'OPEN') return { bg: '#FAF0F0', color: '#8C2D2D' };
   if (status === 'INVESTIGATING') return { bg: '#FDF8EB', color: '#8C6B1C' };
   if (status === 'RESOLVED') return { bg: '#EBF5EE', color: '#235A36' };
+  if (status === 'FALSE_POSITIVE') return { bg: '#EEF2FF', color: '#3730A3' };
   return { bg: '#F3F4F6', color: '#4B5563' };
 };
 
 export const AdminDashboard: React.FC = () => {
   const navigate = useNavigate();
+  const { isAdmin, isHR } = useAuth();
   const { showSuccess, showError } = useNotification();
+
+  const hasWorkforceAccess = isAdmin || isHR;
 
   const [telemetryTab, setTelemetryTab] = useState<TelemetryTab>('SECURITY_EVENTS');
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [telemetryWarnings, setTelemetryWarnings] = useState<string[]>([]);
 
   // Executive KPIs
   const [totalEmployees, setTotalEmployees] = useState<number>(0);
@@ -128,79 +135,139 @@ export const AdminDashboard: React.FC = () => {
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
     setErrorMsg(null);
+    setTelemetryWarnings([]);
+
+    const warnings: string[] = [];
+    const safeFetch = async <T,>(
+      label: string,
+      request: Promise<{ data: T }>,
+      fallback: T
+    ): Promise<T> => {
+      try {
+        const res = await request;
+        return res.data;
+      } catch (err) {
+        const parsed = parseApiError(err, `Failed to load ${label}.`);
+        warnings.push(`${label}: ${parsed.message}`);
+        return fallback;
+      }
+    };
 
     try {
       const [
-        empRes,
-        deptRes,
-        typeRes,
-        balRes,
-        pendingRes,
-        partialRes,
-        approvedRes,
-        secSummaryRes,
-        secEventsRes,
-        auditRes,
-        authRes,
-        loginRes,
-        lockedRes,
+        empTotal,
+        deptList,
+        typeList,
+        balList,
+        pendingTotal,
+        partialTotal,
+        approvedTotal,
+        secSummaryData,
+        secEventsPage,
+        auditPage,
+        authPage,
+        loginPage,
+        lockedPage,
       ] = await Promise.all([
-        apiClient.get<Page<Employee>>('/api/employees', { params: { page: 0, size: 1 } }),
-        apiClient.get<Department[]>('/api/departments'),
-        apiClient.get<LeaveType[]>('/api/leave-types'),
-        apiClient.get<LeaveBalance[]>('/api/leave-balances'),
-        apiClient.get<Page<LeaveRequest>>('/api/leave-requests', {
-          params: { status: 'PENDING', page: 0, size: 1 },
-        }),
-        apiClient.get<Page<LeaveRequest>>('/api/leave-requests', {
-          params: { status: 'PARTIALLY_APPROVED', page: 0, size: 1 },
-        }),
-        apiClient.get<Page<LeaveRequest>>('/api/leave-requests', {
-          params: { status: 'APPROVED', page: 0, size: 1 },
-        }),
-        apiClient.get<SecurityEventSummary>('/api/security-events/summary').catch(() => ({
-          data: null,
-        })),
-        apiClient
-          .get<Page<SecurityEventEntry>>('/api/security-events', {
+        hasWorkforceAccess
+          ? safeFetch(
+              'Employees KPI',
+              apiClient.get<Page<Employee>>('/api/employees', { params: { page: 0, size: 1 } }),
+              { content: [], totalElements: 0, totalPages: 0, number: 0, size: 1 }
+            ).then((p) => p?.totalElements ?? 0)
+          : Promise.resolve(0),
+        hasWorkforceAccess
+          ? safeFetch('Departments KPI', apiClient.get<Department[]>('/api/departments'), [])
+          : Promise.resolve([] as Department[]),
+        hasWorkforceAccess
+          ? safeFetch('Leave Types KPI', apiClient.get<LeaveType[]>('/api/leave-types'), [])
+          : Promise.resolve([] as LeaveType[]),
+        hasWorkforceAccess
+          ? safeFetch('Leave Balances KPI', apiClient.get<LeaveBalance[]>('/api/leave-balances'), [])
+          : Promise.resolve([] as LeaveBalance[]),
+        hasWorkforceAccess
+          ? safeFetch(
+              'Pending Leave Queue',
+              apiClient.get<Page<LeaveRequest>>('/api/leave-requests', {
+                params: { status: 'PENDING', page: 0, size: 1 },
+              }),
+              { content: [], totalElements: 0, totalPages: 0, number: 0, size: 1 }
+            ).then((p) => p?.totalElements ?? 0)
+          : Promise.resolve(0),
+        hasWorkforceAccess
+          ? safeFetch(
+              'Partially Approved Queue',
+              apiClient.get<Page<LeaveRequest>>('/api/leave-requests', {
+                params: { status: 'PARTIALLY_APPROVED', page: 0, size: 1 },
+              }),
+              { content: [], totalElements: 0, totalPages: 0, number: 0, size: 1 }
+            ).then((p) => p?.totalElements ?? 0)
+          : Promise.resolve(0),
+        hasWorkforceAccess
+          ? safeFetch(
+              'Approved Leave Count',
+              apiClient.get<Page<LeaveRequest>>('/api/leave-requests', {
+                params: { status: 'APPROVED', page: 0, size: 1 },
+              }),
+              { content: [], totalElements: 0, totalPages: 0, number: 0, size: 1 }
+            ).then((p) => p?.totalElements ?? 0)
+          : Promise.resolve(0),
+        safeFetch<SecurityEventSummary | null>(
+          'Security Event Summary',
+          apiClient.get<SecurityEventSummary>('/api/security-events/summary'),
+          null
+        ),
+        safeFetch<Page<SecurityEventEntry>>(
+          'Security Incidents',
+          apiClient.get<Page<SecurityEventEntry>>('/api/security-events', {
             params: { page: 0, size: 10, sort: 'createdAt,desc' },
-          })
-          .catch(() => ({ data: { content: [] as SecurityEventEntry[] } })),
-        apiClient
-          .get<Page<AuditLogEntry>>('/api/audit-logs', {
+          }),
+          { content: [], totalElements: 0, totalPages: 0, number: 0, size: 10 }
+        ),
+        safeFetch<Page<AuditLogEntry>>(
+          'System Audit Logs',
+          apiClient.get<Page<AuditLogEntry>>('/api/audit-logs', {
             params: { page: 0, size: 12, sort: 'timestamp,desc' },
-          })
-          .catch(() => ({ data: { content: [] as AuditLogEntry[] } })),
-        apiClient
-          .get<Page<AuthorizationAuditEntry>>('/api/audit-logs/authorization', {
+          }),
+          { content: [], totalElements: 0, totalPages: 0, number: 0, size: 12 }
+        ),
+        safeFetch<Page<AuthorizationAuditEntry>>(
+          'Authorization Decisions',
+          apiClient.get<Page<AuthorizationAuditEntry>>('/api/audit-logs/authorization', {
             params: { page: 0, size: 12, sort: 'timestamp,desc' },
-          })
-          .catch(() => ({ data: { content: [] as AuthorizationAuditEntry[] } })),
-        apiClient
-          .get<Page<LoginHistoryEntry>>('/api/login-history', {
+          }),
+          { content: [], totalElements: 0, totalPages: 0, number: 0, size: 12 }
+        ),
+        safeFetch<Page<LoginHistoryEntry>>(
+          'Login History',
+          apiClient.get<Page<LoginHistoryEntry>>('/api/login-history', {
             params: { page: 0, size: 12, sort: 'loginTime,desc' },
-          })
-          .catch(() => ({ data: { content: [] as LoginHistoryEntry[] } })),
-        apiClient
-          .get<Page<UserAccount>>('/api/users', {
+          }),
+          { content: [], totalElements: 0, totalPages: 0, number: 0, size: 12 }
+        ),
+        safeFetch<Page<UserAccount>>(
+          'Locked User Accounts',
+          apiClient.get<Page<UserAccount>>('/api/users', {
             params: { locked: true, page: 0, size: 10 },
-          })
-          .catch(() => ({ data: { content: [] as UserAccount[] } })),
+          }),
+          { content: [], totalElements: 0, totalPages: 0, number: 0, size: 10 }
+        ),
       ]);
 
-      setTotalEmployees(empRes.data?.totalElements ?? 0);
-      setDepartments(deptRes.data || []);
-      setLeaveTypes(typeRes.data || []);
-      setBalances(balRes.data || []);
-      setPendingLeaveCount(pendingRes.data?.totalElements ?? 0);
-      setPartialLeaveCount(partialRes.data?.totalElements ?? 0);
-      setApprovedLeaveCount(approvedRes.data?.totalElements ?? 0);
-      setSecuritySummary(secSummaryRes.data || null);
-      setSecurityEvents(secEventsRes.data?.content || []);
-      setAuditLogs(auditRes.data?.content || []);
-      setAuthAudits(authRes.data?.content || []);
-      setLoginHistory(loginRes.data?.content || []);
-      setLockedUsers(lockedRes.data?.content || []);
+      setTotalEmployees(empTotal);
+      setDepartments(deptList || []);
+      setLeaveTypes(typeList || []);
+      setBalances(balList || []);
+      setPendingLeaveCount(pendingTotal);
+      setPartialLeaveCount(partialTotal);
+      setApprovedLeaveCount(approvedTotal);
+      setSecuritySummary(secSummaryData);
+      setSecurityEvents(secEventsPage?.content || []);
+      setAuditLogs(auditPage?.content || []);
+      setAuthAudits(authPage?.content || []);
+      setLoginHistory(loginPage?.content || []);
+      setLockedUsers(lockedPage?.content || []);
+      setTelemetryWarnings(warnings);
     } catch (err) {
       const parsed = parseApiError(err, 'Failed to load administrative dashboard data.');
       setErrorMsg(parsed.message);
@@ -208,7 +275,7 @@ export const AdminDashboard: React.FC = () => {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [hasWorkforceAccess]);
 
   useEffect(() => {
     loadDashboard();
@@ -265,6 +332,22 @@ export const AdminDashboard: React.FC = () => {
     }
   };
 
+  const handleFalsePositiveEvent = async (eventId: number) => {
+    setActionBusy(true);
+    try {
+      await apiClient.post(`/api/security-events/${eventId}/false-positive`, null, {
+        params: { notes: 'Marked false positive from Admin Dashboard' },
+      });
+      showSuccess(`Security incident #${eventId} marked as FALSE_POSITIVE.`);
+      loadDashboard(true);
+    } catch (err) {
+      const parsed = parseApiError(err, 'Unable to update security incident status.');
+      showError(parsed.message);
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
   const handleQuickUnlock = async (user: UserAccount) => {
     setActionBusy(true);
     try {
@@ -280,34 +363,44 @@ export const AdminDashboard: React.FC = () => {
   };
 
   const adminModules = [
+    ...(hasWorkforceAccess
+      ? [
+          {
+            title: 'Leave Types',
+            description: `${activeLeaveTypesCount} active / ${leaveTypes.length} configured policies`,
+            path: '/admin/leave-types',
+            icon: <CategoryOutlinedIcon />,
+            cta: 'Configure Policies',
+          },
+          {
+            title: 'Balances & Initialization',
+            description: `${balanceHealth.records} active ${currentYear} allocations (${balanceHealth.used}/${balanceHealth.total} days used)`,
+            path: '/admin/leave-balances',
+            icon: <AccountBalanceWalletOutlinedIcon />,
+            cta: 'Manage Balances',
+          },
+        ]
+      : []),
     {
-      title: 'Leave Types',
-      description: `${activeLeaveTypesCount} active / ${leaveTypes.length} configured policies`,
-      path: '/admin/leave-types',
-      icon: <CategoryOutlinedIcon />,
-      cta: 'Configure Policies',
-    },
-    {
-      title: 'Balances & Initialization',
-      description: `${balanceHealth.records} active ${currentYear} allocations (${balanceHealth.used}/${balanceHealth.total} days used)`,
-      path: '/admin/leave-balances',
-      icon: <AccountBalanceWalletOutlinedIcon />,
-      cta: 'Manage Balances',
-    },
-    {
-      title: 'Roles & Permissions',
-      description: 'RBAC capability matrix & user account lockouts',
+      title: isAdmin ? 'Roles & Permissions' : 'Account Lockouts',
+      description: isAdmin
+        ? 'RBAC capability matrix & user account lockouts'
+        : 'Inspect locked user accounts & perform security unlocks',
       path: '/admin/roles-permissions',
       icon: <AdminPanelSettingsOutlinedIcon />,
-      cta: 'Configure Access',
+      cta: isAdmin ? 'Configure Access' : 'Manage Lockouts',
     },
-    {
-      title: 'Employees & Departments',
-      description: `${totalEmployees} employees across ${departments.length} departments`,
-      path: '/employees',
-      icon: <GroupsOutlinedIcon />,
-      cta: 'Open Directory',
-    },
+    ...(hasWorkforceAccess
+      ? [
+          {
+            title: 'Employees & Departments',
+            description: `${totalEmployees} employees across ${departments.length} departments`,
+            path: '/employees',
+            icon: <GroupsOutlinedIcon />,
+            cta: 'Open Directory',
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -344,13 +437,21 @@ export const AdminDashboard: React.FC = () => {
         </Alert>
       )}
 
+      {telemetryWarnings.length > 0 && (
+        <Alert severity="warning" sx={{ mb: 2.5, borderRadius: '8px' }}>
+          <strong>Partial governance data loaded:</strong> {telemetryWarnings.join(' · ')}
+        </Alert>
+      )}
+
       {loading ? (
         <LoadingSpinner message="Loading executive governance telemetry..." />
       ) : (
         <Stack spacing={3}>
           {/* Top KPI Row */}
           <Grid container spacing={2.5}>
-            <Grid item xs={12} sm={6} md={3}>
+            {hasWorkforceAccess && (
+              <>
+                <Grid item xs={12} sm={6} md={3}>
               <Card
                 elevation={0}
                 sx={{ p: 2.5, border: '1px solid #EAE6DF', borderRadius: '10px', height: '100%' }}
@@ -432,8 +533,10 @@ export const AdminDashboard: React.FC = () => {
                 </Stack>
               </Card>
             </Grid>
+              </>
+            )}
 
-            <Grid item xs={12} sm={6} md={3}>
+            <Grid item xs={12} sm={6} md={hasWorkforceAccess ? 3 : 6}>
               <Card
                 elevation={0}
                 sx={{ p: 2.5, border: '1px solid #EAE6DF', borderRadius: '10px', height: '100%' }}
@@ -488,7 +591,7 @@ export const AdminDashboard: React.FC = () => {
               </Card>
             </Grid>
 
-            <Grid item xs={12} sm={6} md={3}>
+            <Grid item xs={12} sm={6} md={hasWorkforceAccess ? 3 : 6}>
               <Card
                 elevation={0}
                 sx={{ p: 2.5, border: '1px solid #EAE6DF', borderRadius: '10px', height: '100%' }}
@@ -810,6 +913,16 @@ export const AdminDashboard: React.FC = () => {
                                           }}
                                         >
                                           <CheckCircleOutlineIcon fontSize="small" />
+                                        </IconButton>
+                                      </Tooltip>
+                                      <Tooltip title="Mark False Positive">
+                                        <IconButton
+                                          size="small"
+                                          color="inherit"
+                                          disabled={actionBusy}
+                                          onClick={() => handleFalsePositiveEvent(ev.id)}
+                                        >
+                                          <CancelOutlinedIcon fontSize="small" />
                                         </IconButton>
                                       </Tooltip>
                                     </Stack>

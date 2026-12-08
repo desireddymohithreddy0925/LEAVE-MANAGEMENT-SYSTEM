@@ -46,6 +46,7 @@ import { Department, Employee, Page } from '../types';
 import {
   canManagerViewEmployeeRecord,
   canViewEmployeeSensitiveFields,
+  fetchAllEmployeesDirectory,
   formatEmployeeName,
   formatSalary,
   getEmployeeInitials,
@@ -124,14 +125,12 @@ export const EmployeeManagement: React.FC = () => {
 
   const loadReferenceData = useCallback(async () => {
     try {
-      const [deptRes, poolRes] = await Promise.all([
+      const [deptRes, allEmployees] = await Promise.all([
         apiClient.get<Department[]>('/api/departments'),
-        apiClient.get<Page<Employee>>('/api/employees', {
-          params: { page: 0, size: 200, sort: 'firstName,asc' },
-        }),
+        fetchAllEmployeesDirectory(),
       ]);
       setDepartments(deptRes.data || []);
-      setCandidateManagers(poolRes.data?.content || []);
+      setCandidateManagers(allEmployees);
     } catch {
       // Directory fetch handles primary error reporting
     }

@@ -81,10 +81,15 @@ const formatDateTime = (iso?: string | null): string => {
 
 export const RolesPermissions: React.FC = () => {
   const navigate = useNavigate();
-  const { user: currentUser } = useAuth();
+  const { user: currentUser, isAdmin, isHR } = useAuth();
   const { showSuccess, showError } = useNotification();
 
-  const [activeTab, setActiveTab] = useState<AccessTab>('ROLES_MATRIX');
+  const canManageRoleMatrix = isAdmin;
+  const canOpenWorkforceDirectory = isAdmin || isHR;
+
+  const [activeTab, setActiveTab] = useState<AccessTab>(
+    canManageRoleMatrix ? 'ROLES_MATRIX' : 'USER_ACCESS'
+  );
 
   // Role & Permission Matrix State
   const [roles, setRoles] = useState<Role[]>([]);
@@ -113,6 +118,10 @@ export const RolesPermissions: React.FC = () => {
   const [lockBusy, setLockBusy] = useState<boolean>(false);
 
   const loadRolePermissionMatrix = useCallback(async () => {
+    if (!canManageRoleMatrix) {
+      setLoadingMatrix(false);
+      return;
+    }
     setLoadingMatrix(true);
     setMatrixError(null);
     try {
@@ -156,7 +165,7 @@ export const RolesPermissions: React.FC = () => {
     } finally {
       setLoadingMatrix(false);
     }
-  }, []);
+  }, [canManageRoleMatrix]);
 
   const loadUsers = useCallback(async () => {
     setLoadingUsers(true);
@@ -314,21 +323,23 @@ export const RolesPermissions: React.FC = () => {
         subtitle="Configure role capability matrices and manage user account security lockouts."
         action={
           <Stack direction="row" spacing={1.25} alignItems="center">
-            <Button
-              variant="outlined"
-              size="small"
-              startIcon={<PeopleOutlineOutlinedIcon />}
-              onClick={() => navigate('/employees')}
-              sx={{ borderColor: '#D6CFC2', color: '#111315' }}
-            >
-              Assign User Roles
-            </Button>
+            {canOpenWorkforceDirectory && (
+              <Button
+                variant="outlined"
+                size="small"
+                startIcon={<PeopleOutlineOutlinedIcon />}
+                onClick={() => navigate('/employees')}
+                sx={{ borderColor: '#D6CFC2', color: '#111315' }}
+              >
+                Assign User Roles
+              </Button>
+            )}
             <Button
               variant="outlined"
               size="small"
               startIcon={<RefreshOutlinedIcon />}
               onClick={() => {
-                loadRolePermissionMatrix();
+                if (canManageRoleMatrix) loadRolePermissionMatrix();
                 loadUsers();
               }}
               sx={{ borderColor: '#D6CFC2', color: '#111315' }}
@@ -363,10 +374,12 @@ export const RolesPermissions: React.FC = () => {
               '& .MuiTabs-indicator': { backgroundColor: '#B8976C', height: 2.5 },
             }}
           >
-            <Tab
-              label={`Role & Permission Matrix (${roles.length} Roles)`}
-              value="ROLES_MATRIX"
-            />
+            {canManageRoleMatrix && (
+              <Tab
+                label={`Role & Permission Matrix (${roles.length} Roles)`}
+                value="ROLES_MATRIX"
+              />
+            )}
             <Tab
               label={`User Account Access & Lockouts (${usersTotal})`}
               value="USER_ACCESS"
@@ -374,7 +387,7 @@ export const RolesPermissions: React.FC = () => {
           </Tabs>
         </Box>
 
-        {activeTab === 'ROLES_MATRIX' ? (
+        {activeTab === 'ROLES_MATRIX' && canManageRoleMatrix ? (
           <Box sx={{ p: 3, backgroundColor: '#FAF9F6' }}>
             {matrixError && (
               <Alert
@@ -679,8 +692,8 @@ export const RolesPermissions: React.FC = () => {
               </Grid>
               <Grid item xs={12} sm={8} md={9}>
                 <Typography variant="caption" sx={{ color: '#6B7280' }}>
-                  Account role reassignment (`ADMIN`, `HR`, `MANAGER`, `EMPLOYEE`) is managed via
-                  Employee Details in the Workforce Directory (`PATCH /api/employees/{'{id}'}/role`).
+                  Account role reassignment (`ADMIN`, `HR`, `MANAGER`, `SECURITY_OFFICER`, `EMPLOYEE`)
+                  is managed via Employee Details in the Workforce Directory.
                 </Typography>
               </Grid>
             </Grid>

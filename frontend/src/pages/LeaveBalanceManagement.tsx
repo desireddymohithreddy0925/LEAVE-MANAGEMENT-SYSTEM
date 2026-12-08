@@ -44,8 +44,9 @@ import EventBusyOutlinedIcon from '@mui/icons-material/EventBusyOutlined';
 import apiClient from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useNotification } from '../context/NotificationContext';
-import { Department, Employee, LeaveBalance, LeaveType, Page } from '../types';
+import { Department, Employee, LeaveBalance, LeaveType } from '../types';
 import {
+  fetchAllEmployeesDirectory,
   formatEmployeeName,
   getEmployeeInitials,
   parseApiError,
@@ -108,16 +109,13 @@ export const LeaveBalanceManagement: React.FC = () => {
       setErrorMsg(null);
 
       try {
-        const [balRes, empRes, deptRes, typeRes] = await Promise.all([
+        const [balRes, empList, deptRes, typeRes] = await Promise.all([
           apiClient.get<LeaveBalance[]>('/api/leave-balances'),
-          apiClient.get<Page<Employee>>('/api/employees', {
-            params: { page: 0, size: 200, sort: 'firstName,asc' },
-          }),
+          fetchAllEmployeesDirectory(),
           apiClient.get<Department[]>('/api/departments'),
           apiClient.get<LeaveType[]>('/api/leave-types'),
         ]);
 
-        const empList = empRes.data?.content || [];
         setAllBalances(balRes.data || []);
         setEmployees(empList);
         setDepartments(deptRes.data || []);

@@ -1,4 +1,5 @@
-import { ApiErrorResponse, Employee, LeaveRequest } from '../types';
+import apiClient from '../api/client';
+import { ApiErrorResponse, Employee, LeaveRequest, Page } from '../types';
 
 export interface ParsedApiError {
   message: string;
@@ -195,4 +196,31 @@ export const maskPhoneForDisplay = (phone?: string | null): string => {
   if (!phone) return 'Protected';
   if (phone.length <= 4) return '••••';
   return `${'•'.repeat(Math.min(phone.length - 4, 8))}${phone.slice(-4)}`;
+};
+
+/**
+ * Fetches all pages of /api/employees rather than capping dropdown pickers at page 0 (200 records).
+ */
+export const fetchAllEmployeesDirectory = async (): Promise<Employee[]> => {
+  const firstPage = await apiClient.get<Page<Employee>>('/api/employees', {
+    params: { page: 0, size: 200, sort: 'firstName,asc' },
+  });
+  const firstContent = firstPage.data?.content || [];
+  const totalPages = firstPage.data?.totalPages ?? 1;
+  if (totalPages <= 1) {
+    return firstContent;
+  }
+
+  const pageRequests: Promise<Page<Employee>>[] = [];
+  for (let p = 1; p < totalPages; p += 1) {
+    pageRequests.push(
+      apiClient
+        .get<Page<Employee>>('/api/employees', {
+          params: { page: p, size: 200, sort: 'firstName,asc' },
+        })
+        .then((res) => res.data)
+    );
+  }
+  const restPages = await Promise.all(pageRequests);
+  return [firstContent, ...restPages.map((pg) => pg?.content || [])].flat();
 };

@@ -51,9 +51,9 @@ import {
   DepartmentHierarchy,
   DepartmentRequest,
   Employee,
-  Page,
 } from '../types';
 import {
+  fetchAllEmployeesDirectory,
   formatEmployeeName,
   getEmployeeInitials,
   parseApiError,
@@ -129,23 +129,23 @@ export const DepartmentManagement: React.FC = () => {
 
     try {
       setHierarchyWarning(null);
-      const [deptRes, hierarchyRes, empRes] = await Promise.all([
+      const [deptRes, hierarchyRes, allEmployees] = await Promise.all([
         apiClient.get<Department[]>('/api/departments'),
         apiClient.get<DepartmentHierarchy[]>('/api/departments/hierarchy').catch((hierErr) => {
           const parsed = parseApiError(hierErr, 'Department hierarchy tree failed to load.');
           setHierarchyWarning(parsed.message);
           return { data: [] as DepartmentHierarchy[] };
         }),
-        apiClient
-          .get<Page<Employee>>('/api/employees', {
-            params: { page: 0, size: 200, sort: 'firstName,asc' },
-          })
-          .catch(() => ({ data: { content: [] as Employee[] } })),
+        fetchAllEmployeesDirectory().catch((empErr) => {
+          const parsed = parseApiError(empErr, 'Manager lookup directory failed to load.');
+          setHierarchyWarning((prev) => prev || parsed.message);
+          return [] as Employee[];
+        }),
       ]);
 
       setDepartments(deptRes.data || []);
       setHierarchies(hierarchyRes.data || []);
-      setCandidateManagers(empRes.data?.content || []);
+      setCandidateManagers(allEmployees);
     } catch (err) {
       const parsed = parseApiError(err, 'Failed to load department records.');
       setErrorMsg(parsed.message);

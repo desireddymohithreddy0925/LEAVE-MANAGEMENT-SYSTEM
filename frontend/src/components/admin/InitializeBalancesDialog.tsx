@@ -67,7 +67,7 @@ export const InitializeBalancesDialog: React.FC<InitializeBalancesDialogProps> =
     setErrorMsg(null);
     setResultSummary(null);
     setProgress({ done: 0, total: 0 });
-    setScope(defaultEmployeeId ? 'SINGLE' : 'SINGLE');
+    setScope('SINGLE');
     setSelectedEmployeeId(defaultEmployeeId ? String(defaultEmployeeId) : '');
     setSelectedDepartmentId(departments[0]?.id ? String(departments[0].id) : '');
     setTargetYear(String(defaultYear || new Date().getFullYear()));

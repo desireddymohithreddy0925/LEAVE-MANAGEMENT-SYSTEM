@@ -46,14 +46,19 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onClose }) => {
   const canViewOrganization = hasAnyRole(['ADMIN', 'HR', 'MANAGER']);
   const canManageLeaveConfig = hasAnyRole(['ADMIN', 'HR']);
   const isAdminUser = hasAnyRole(['ADMIN']);
+  const canAccessSecurityGovernance = hasAnyRole(['ADMIN', 'SECURITY_OFFICER']);
+  const isSecurityOnlyUser =
+    hasAnyRole(['SECURITY_OFFICER']) && !hasAnyRole(['ADMIN', 'HR', 'MANAGER', 'EMPLOYEE']);
 
-  const navItems = [
-    { text: 'Overview', path: '/dashboard', icon: <DashboardOutlinedIcon /> },
-    { text: 'Apply for Leave', path: '/apply-leave', icon: <EventAvailableOutlinedIcon /> },
-    { text: 'My Leave History', path: '/my-leaves', icon: <HistoryOutlinedIcon /> },
-    { text: 'My Profile', path: '/profile', icon: <PersonOutlineOutlinedIcon /> },
-    { text: 'Org Hierarchy', path: '/hierarchy', icon: <AccountTreeOutlinedIcon /> },
-  ];
+  const navItems = isSecurityOnlyUser
+    ? [{ text: 'My Profile', path: '/profile', icon: <PersonOutlineOutlinedIcon /> }]
+    : [
+        { text: 'Overview', path: '/dashboard', icon: <DashboardOutlinedIcon /> },
+        { text: 'Apply for Leave', path: '/apply-leave', icon: <EventAvailableOutlinedIcon /> },
+        { text: 'My Leave History', path: '/my-leaves', icon: <HistoryOutlinedIcon /> },
+        { text: 'My Profile', path: '/profile', icon: <PersonOutlineOutlinedIcon /> },
+        { text: 'Org Hierarchy', path: '/hierarchy', icon: <AccountTreeOutlinedIcon /> },
+      ];
 
   const managementItems = [
     ...(canAccessManager
@@ -71,7 +76,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onClose }) => {
   ];
 
   const adminItems = [
-    ...(isAdminUser
+    ...(canAccessSecurityGovernance
       ? [{ text: 'Admin Dashboard', path: '/admin', icon: <ShieldOutlinedIcon /> }]
       : []),
     ...(canManageLeaveConfig
@@ -84,10 +89,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onClose }) => {
           },
         ]
       : []),
-    ...(isAdminUser
+    ...(canAccessSecurityGovernance
       ? [
           {
-            text: 'Roles & Permissions',
+            text: isAdminUser ? 'Roles & Permissions' : 'Account Lockouts',
             path: '/admin/roles-permissions',
             icon: <SecurityOutlinedIcon />,
           },

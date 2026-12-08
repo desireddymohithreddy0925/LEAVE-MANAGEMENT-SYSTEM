@@ -21,10 +21,11 @@ import Unauthorized from '../pages/Unauthorized';
 import NotFound from '../pages/NotFound';
 
 const RoleDefaultRedirect: React.FC = () => {
-  const { isAdmin, isHR, isManager, isEmployee } = useAuth();
+  const { isAdmin, isHR, isManager, isEmployee, hasRole } = useAuth();
   if (!isEmployee && !isAdmin) {
     if (isManager) return <Navigate to="/manager" replace />;
     if (isHR) return <Navigate to="/manager/approvals" replace />;
+    if (hasRole('SECURITY_OFFICER')) return <Navigate to="/admin" replace />;
   }
   return <Navigate to="/dashboard" replace />;
 };
@@ -73,7 +74,7 @@ export const AppRoutes: React.FC = () => {
         <Route
           path="profile"
           element={
-            <ProtectedRoute allowedRoles={['EMPLOYEE', 'MANAGER', 'HR', 'ADMIN']}>
+            <ProtectedRoute allowedRoles={['EMPLOYEE', 'MANAGER', 'HR', 'ADMIN', 'SECURITY_OFFICER']}>
               <Profile />
             </ProtectedRoute>
           }
@@ -130,7 +131,7 @@ export const AppRoutes: React.FC = () => {
         <Route
           path="admin"
           element={
-            <ProtectedRoute allowedRoles={['ADMIN']}>
+            <ProtectedRoute allowedRoles={['ADMIN', 'SECURITY_OFFICER']}>
               <AdminDashboard />
             </ProtectedRoute>
           }
@@ -157,7 +158,7 @@ export const AppRoutes: React.FC = () => {
         <Route
           path="admin/roles-permissions"
           element={
-            <ProtectedRoute allowedRoles={['ADMIN']}>
+            <ProtectedRoute allowedRoles={['ADMIN', 'SECURITY_OFFICER']}>
               <RolesPermissions />
             </ProtectedRoute>
           }

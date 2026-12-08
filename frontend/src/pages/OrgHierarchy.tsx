@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Box, Card, Tab, Tabs, TextField, MenuItem, Grid, Typography, Stack, Button, CircularProgress } from '@mui/material';
+import { Alert, Box, Card, Tab, Tabs, TextField, MenuItem, Grid, Typography, Stack, Button, CircularProgress } from '@mui/material';
 import RefreshOutlinedIcon from '@mui/icons-material/RefreshOutlined';
 import apiClient from '../api/client';
 import { useAuth } from '../context/AuthContext';
-import { Department, DepartmentHierarchy, Employee, Page } from '../types';
-import { parseApiError } from '../utils/organizationUtils';
+import { Department, DepartmentHierarchy, Employee } from '../types';
+import { fetchAllEmployeesDirectory, parseApiError } from '../utils/organizationUtils';
 import { useNotification } from '../context/NotificationContext';
 import PageHeader from '../components/common/PageHeader';
 import EmployeeDetailModal, {
@@ -37,6 +37,7 @@ export const OrgHierarchy: React.FC = () => {
   const [candidateManagers, setCandidateManagers] = useState<Employee[]>([]);
   const [selectedDeptId, setSelectedDeptId] = useState<number | 'ALL'>('ALL');
   const [loadingOrg, setLoadingOrg] = useState<boolean>(false);
+  const [directoryWarning, setDirectoryWarning] = useState<string | null>(null);
 
   // Interactive modals when clicking members inside Org Tree (for privileged roles)
   const [detailEmployee, setDetailEmployee] = useState<Employee | null>(null);
@@ -48,19 +49,20 @@ export const OrgHierarchy: React.FC = () => {
   const loadOrgHierarchy = useCallback(async () => {
     if (!canViewOrgTree) return;
     setLoadingOrg(true);
+    setDirectoryWarning(null);
     try {
-      const [deptRes, treeRes, empRes] = await Promise.all([
+      const [deptRes, treeRes, allEmployees] = await Promise.all([
         apiClient.get<Department[]>('/api/departments'),
         apiClient.get<DepartmentHierarchy[]>('/api/departments/hierarchy'),
-        apiClient
-          .get<Page<Employee>>('/api/employees', {
-            params: { page: 0, size: 200, sort: 'firstName,asc' },
-          })
-          .catch(() => ({ data: { content: [] as Employee[] } })),
+        fetchAllEmployeesDirectory().catch((empErr) => {
+          const parsed = parseApiError(empErr, 'Unable to load full employee directory for manager actions.');
+          setDirectoryWarning(parsed.message);
+          return [] as Employee[];
+        }),
       ]);
       setDepartments(deptRes.data || []);
       setHierarchies(treeRes.data || []);
-      setCandidateManagers(empRes.data?.content || []);
+      setCandidateManagers(allEmployees);
     } catch (err) {
       const parsed = parseApiError(err, 'Unable to load organizational hierarchy.');
       showError(parsed.message);
@@ -103,6 +105,12 @@ export const OrgHierarchy: React.FC = () => {
           ) : undefined
         }
       />
+
+      {directoryWarning && (
+        <Alert severity="warning" sx={{ mb: 2.5, borderRadius: '8px' }}>
+          {directoryWarning}
+        </Alert>
+      )}
 
       <Card
         elevation={0}

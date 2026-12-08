@@ -34,7 +34,7 @@ import AdminPanelSettingsOutlinedIcon from '@mui/icons-material/AdminPanelSettin
 import SwapHorizOutlinedIcon from '@mui/icons-material/SwapHorizOutlined';
 import ToggleOnOutlinedIcon from '@mui/icons-material/ToggleOnOutlined';
 import apiClient from '../../api/client';
-import { Department, Employee, RoleType } from '../../types';
+import { Department, Employee, Page, RoleType, UserAccount } from '../../types';
 import {
   canManagerViewEmployeeRecord,
   canViewEmployeeSensitiveFields,
@@ -78,7 +78,7 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
   onDeleteRequest,
   onEmployeeUpdated,
 }) => {
-  const { employee: currentEmployee, isAdmin, isHR, isManager } = useAuth();
+  const { employee: currentEmployee, user: currentUser, isAdmin, isHR, isManager } = useAuth();
   const { showSuccess, showError } = useNotification();
 
   const canManageEmployees = isAdmin || isHR;
@@ -96,6 +96,7 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
   const [loadingFresh, setLoadingFresh] = useState(false);
   const [transferDeptId, setTransferDeptId] = useState<string>('');
   const [selectedRole, setSelectedRole] = useState<RoleType>('EMPLOYEE');
+  const [currentAccountRoles, setCurrentAccountRoles] = useState<RoleType[]>([]);
   const [roleConfirmOpen, setRoleConfirmOpen] = useState(false);
   const [statusConfirmOpen, setStatusConfirmOpen] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
@@ -109,6 +110,8 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
 
     setDetail(employee);
     setTransferDeptId(employee.department?.id ? String(employee.department.id) : '');
+    setCurrentAccountRoles([]);
+    setSelectedRole('EMPLOYEE');
     setActionError(null);
     setRoleConfirmOpen(false);
     setStatusConfirmOpen(false);
@@ -135,10 +138,42 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
         if (!cancelled) setLoadingFresh(false);
       });
 
+    if (canManageRoles && employee.email) {
+      const targetEmail = employee.email.toLowerCase();
+      const loadLinkedRoles = async () => {
+        const first = await apiClient.get<Page<UserAccount>>('/api/users', {
+          params: { page: 0, size: 200 },
+        });
+        let matched = (first.data?.content || []).find(
+          (u) => u.email?.toLowerCase() === targetEmail
+        );
+        const totalPages = first.data?.totalPages ?? 1;
+        for (let p = 1; !matched && p < totalPages; p += 1) {
+          const nextPage = await apiClient.get<Page<UserAccount>>('/api/users', {
+            params: { page: p, size: 200 },
+          });
+          matched = (nextPage.data?.content || []).find(
+            (u) => u.email?.toLowerCase() === targetEmail
+          );
+        }
+        if (!cancelled && matched?.roles?.length) {
+          const roleNames = matched.roles.map((r) => r.name as RoleType);
+          setCurrentAccountRoles(roleNames);
+          const priority: RoleType[] = ['ADMIN', 'SECURITY_OFFICER', 'HR', 'MANAGER', 'EMPLOYEE'];
+          const primary =
+            priority.find((r) => roleNames.includes(r)) || roleNames[0] || 'EMPLOYEE';
+          setSelectedRole(primary);
+        }
+      };
+      loadLinkedRoles().catch(() => {
+        // Non-blocking fallback when /api/users cannot resolve linked roles
+      });
+    }
+
     return () => {
       cancelled = true;
     };
-  }, [employee, canInspectPrivateRecord]);
+  }, [employee, canInspectPrivateRecord, canManageRoles]);
 
   if (!detail) return null;
 
@@ -146,6 +181,10 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
   const currentDeptId = detail.department?.id ? String(detail.department.id) : '';
   const hasDeptChanged = Boolean(transferDeptId && transferDeptId !== currentDeptId);
   const nextStatus: 'ACTIVE' | 'INACTIVE' = isActive ? 'INACTIVE' : 'ACTIVE';
+  const isSelfAccount = Boolean(
+    (currentEmployee?.id && detail.id === currentEmployee.id) ||
+      (currentUser?.email && detail.email && currentUser.email.toLowerCase() === detail.email.toLowerCase())
+  );
 
   const handleTransferDepartment = async () => {
     if (!hasDeptChanged) return;
@@ -205,6 +244,7 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
         { params: { roleName: selectedRole } }
       );
       setDetail(res.data);
+      setCurrentAccountRoles([selectedRole]);
       setRoleConfirmOpen(false);
       showSuccess(
         `Assigned role ${selectedRole} to ${formatEmployeeName(res.data)}.`
@@ -590,6 +630,35 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
 
               {canManageRoles ? (
                 <>
+                  {currentAccountRoles.length > 0 && (
+                    <Stack direction="row" spacing={0.75} alignItems="center" flexWrap="wrap" useFlexGap>
+                      <Typography variant="caption" sx={{ color: '#6B7280', fontWeight: 500 }}>
+                        Current Role(s):
+                      </Typography>
+                      {currentAccountRoles.map((rName) => (
+                        <Chip
+                          key={rName}
+                          size="small"
+                          label={rName}
+                          sx={{
+                            height: 20,
+                            fontSize: '0.68rem',
+                            fontWeight: 700,
+                            backgroundColor: rName === 'ADMIN' ? '#111315' : '#FAF9F6',
+                            color: rName === 'ADMIN' ? '#FAF9F6' : '#181A1D',
+                            border: '1px solid #EAE6DF',
+                          }}
+                        />
+                      ))}
+                    </Stack>
+                  )}
+
+                  {isSelfAccount && (
+                    <Alert severity="info" sx={{ py: 0.25, borderRadius: '8px' }}>
+                      Self-protection active: You cannot overwrite your own active Administrator role.
+                    </Alert>
+                  )}
+
                   <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.25}>
                     <TextField
                       select
@@ -601,7 +670,7 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
                         setSelectedRole(e.target.value as RoleType);
                         setRoleConfirmOpen(false);
                       }}
-                      disabled={actionBusy}
+                      disabled={actionBusy || isSelfAccount}
                     >
                       {AVAILABLE_ROLES.map((r) => (
                         <MenuItem key={r.value} value={r.value}>
@@ -611,7 +680,7 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
                     </TextField>
                     <Button
                       variant="contained"
-                      disabled={actionBusy}
+                      disabled={actionBusy || isSelfAccount}
                       onClick={() => setRoleConfirmOpen(true)}
                       sx={{
                         backgroundColor: '#111315',
