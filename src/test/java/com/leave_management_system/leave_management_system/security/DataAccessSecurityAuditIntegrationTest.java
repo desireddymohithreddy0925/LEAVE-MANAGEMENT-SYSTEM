@@ -344,32 +344,9 @@ public class DataAccessSecurityAuditIntegrationTest {
 
         int currentYear = LocalDate.now().getYear();
 
-        sub1Balance = new LeaveBalance();
-        sub1Balance.setEmployee(sub1Employee);
-        sub1Balance.setLeaveType(annualLeaveType);
-        sub1Balance.setYear(currentYear);
-        sub1Balance.setTotal(25);
-        sub1Balance.setUsed(0);
-        sub1Balance.setAvailable(25);
-        sub1Balance = leaveBalanceRepository.save(sub1Balance);
-
-        sub2Balance = new LeaveBalance();
-        sub2Balance.setEmployee(sub2Employee);
-        sub2Balance.setLeaveType(annualLeaveType);
-        sub2Balance.setYear(currentYear);
-        sub2Balance.setTotal(25);
-        sub2Balance.setUsed(0);
-        sub2Balance.setAvailable(25);
-        sub2Balance = leaveBalanceRepository.save(sub2Balance);
-
-        manager1Balance = new LeaveBalance();
-        manager1Balance.setEmployee(manager1Employee);
-        manager1Balance.setLeaveType(annualLeaveType);
-        manager1Balance.setYear(currentYear);
-        manager1Balance.setTotal(30);
-        manager1Balance.setUsed(0);
-        manager1Balance.setAvailable(30);
-        manager1Balance = leaveBalanceRepository.save(manager1Balance);
+        sub1Balance = ensureLeaveBalance(sub1Employee, currentYear, 25);
+        sub2Balance = ensureLeaveBalance(sub2Employee, currentYear, 25);
+        manager1Balance = ensureLeaveBalance(manager1Employee, currentYear, 30);
 
         // 9. Setup Baseline Leave Requests (Mon-Thu to ensure working days within current year)
         LocalDate monday1 = LocalDate.now().with(TemporalAdjusters.next(DayOfWeek.MONDAY));
@@ -377,6 +354,14 @@ public class DataAccessSecurityAuditIntegrationTest {
 
         LocalDate monday2 = monday1.plusDays(7);
         LocalDate thursday2 = monday2.plusDays(3);
+
+        // Ensure balances exist if baseline requests roll into the next calendar year
+        if (monday1.getYear() != currentYear) {
+            ensureLeaveBalance(sub1Employee, monday1.getYear(), 25);
+        }
+        if (monday2.getYear() != currentYear) {
+            ensureLeaveBalance(sub2Employee, monday2.getYear(), 25);
+        }
 
         sub1LeaveRequest = new LeaveRequest();
         sub1LeaveRequest.setEmployee(sub1Employee);
@@ -488,6 +473,20 @@ public class DataAccessSecurityAuditIntegrationTest {
             userRepository.deleteById(adminUser.getId());
             adminUser = null;
         }
+    }
+
+    private LeaveBalance ensureLeaveBalance(Employee employee, int year, int total) {
+        return leaveBalanceRepository.findByEmployeeAndLeaveTypeAndYear(employee, annualLeaveType, year)
+                .orElseGet(() -> {
+                    LeaveBalance balance = new LeaveBalance();
+                    balance.setEmployee(employee);
+                    balance.setLeaveType(annualLeaveType);
+                    balance.setYear(year);
+                    balance.setTotal(total);
+                    balance.setUsed(0);
+                    balance.setAvailable(total);
+                    return leaveBalanceRepository.save(balance);
+                });
     }
 
     // =========================================================================
@@ -631,6 +630,9 @@ public class DataAccessSecurityAuditIntegrationTest {
     public void test4_Employee_CanApplyAndCancelOwnLeave_AndCannotViewOrCancelOtherEmployeeLeave() throws Exception {
         LocalDate start = LocalDate.now().with(TemporalAdjusters.next(DayOfWeek.MONDAY)).plusDays(21);
         LocalDate end = start.plusDays(3);
+
+        // Ensure sub1 has an active leave balance when the 3-week offset crosses into next year
+        ensureLeaveBalance(sub1Employee, start.getYear(), 25);
 
         // A. Employee 1 applies for leave; even if passing spoofed employeeId=sub2Employee.getId(),
         // the backend forces employeeId to authenticated user
@@ -886,18 +888,7 @@ public class DataAccessSecurityAuditIntegrationTest {
         LocalDate end = start.plusDays(3);
 
         // Ensure manager1 has an active leave balance for the target year
-        int targetYear = start.getYear();
-        leaveBalanceRepository.findByEmployeeAndLeaveTypeAndYear(manager1Employee, annualLeaveType, targetYear)
-                .orElseGet(() -> {
-                    LeaveBalance b = new LeaveBalance();
-                    b.setEmployee(manager1Employee);
-                    b.setLeaveType(annualLeaveType);
-                    b.setYear(targetYear);
-                    b.setTotal(30);
-                    b.setUsed(0);
-                    b.setAvailable(30);
-                    return leaveBalanceRepository.save(b);
-                });
+        ensureLeaveBalance(manager1Employee, start.getYear(), 30);
 
         // A. Manager 1 applies for personal leave
         LeaveRequestDTO managerLeave = new LeaveRequestDTO();
