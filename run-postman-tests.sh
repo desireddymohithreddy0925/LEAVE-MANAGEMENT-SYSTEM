@@ -28,8 +28,11 @@ SERVER_PID=""
 if lsof -Pi :$PORT -sTCP:LISTEN -t >/dev/null ; then
     echo "Existing service detected on port $PORT. Using existing instance."
 else
+    echo "Pre-compiling application and resolving Maven plugin dependencies..."
+    ./mvnw -B test-compile org.springframework.boot:spring-boot-maven-plugin:help -q
+
     echo "Starting Spring Boot application on port $PORT (test profile)..."
-    ./mvnw spring-boot:run \
+    ./mvnw -B spring-boot:run \
         -Dspring-boot.run.arguments="--spring.profiles.active=test --server.port=$PORT --app.jwt.secret=$JWT_SECRET --jwt.secret=$JWT_SECRET --app.security.encryption.key=$ENCRYPTION_KEY" \
         > "$REPORT_DIR/spring-boot.log" 2>&1 &
     SERVER_PID=$!
@@ -38,15 +41,22 @@ else
     cleanup() {
         if [ -n "$SERVER_PID" ]; then
             echo "Shutting down application (PID: $SERVER_PID)..."
+            pkill -9 -P "$SERVER_PID" 2>/dev/null || true
             kill -9 "$SERVER_PID" 2>/dev/null || true
         fi
     }
     trap cleanup EXIT INT TERM
 
     echo "Waiting for application to become healthy at $BASE_URL/actuator/health..."
-    MAX_ATTEMPTS=45
+    MAX_ATTEMPTS=${MAX_ATTEMPTS:-90}
     COUNT=0
     until curl -s -f "$BASE_URL/actuator/health" > /dev/null 2>&1 || [ $COUNT -ge $MAX_ATTEMPTS ]; do
+        if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+            echo ""
+            echo "ERROR: Server process exited prematurely."
+            tail -n 60 "$REPORT_DIR/spring-boot.log" || true
+            exit 1
+        fi
         sleep 2
         COUNT=$((COUNT + 1))
         echo -n "."
@@ -56,7 +66,7 @@ else
     if [ $COUNT -ge $MAX_ATTEMPTS ]; then
         echo "ERROR: Server failed to start within $((MAX_ATTEMPTS * 2)) seconds."
         echo "Recent logs:"
-        tail -n 40 "$REPORT_DIR/spring-boot.log"
+        tail -n 60 "$REPORT_DIR/spring-boot.log" || true
         exit 1
     fi
     echo "Server is healthy and ready!"
