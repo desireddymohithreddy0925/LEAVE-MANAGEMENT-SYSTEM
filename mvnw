@@ -191,13 +191,47 @@ case "${MVNW_PASSWORD:+has-password}" in
 has-password) [ -n "${MVNW_USERNAME-}" ] || MVNW_USERNAME='' MVNW_PASSWORD='' ;;
 esac
 
-if [ -z "${MVNW_USERNAME-}" ] && command -v wget >/dev/null; then
-  verbose "Found wget ... using wget"
-  wget ${__MVNW_QUIET_WGET:+"$__MVNW_QUIET_WGET"} "$distributionUrl" -O "$TMP_DOWNLOAD_DIR/$distributionUrlName" || die "wget: Failed to fetch $distributionUrl"
-elif [ -z "${MVNW_USERNAME-}" ] && command -v curl >/dev/null; then
-  verbose "Found curl ... using curl"
-  curl ${__MVNW_QUIET_CURL:+"$__MVNW_QUIET_CURL"} -f -L -o "$TMP_DOWNLOAD_DIR/$distributionUrlName" "$distributionUrl" || die "curl: Failed to fetch $distributionUrl"
-elif set_java_home; then
+download_with_http_clients() {
+  _url="$1"
+  _dest="$2"
+  rm -f -- "$_dest"
+  if command -v curl >/dev/null; then
+    verbose "Found curl ... fetching $_url"
+    if curl ${__MVNW_QUIET_CURL:+"$__MVNW_QUIET_CURL"} -f -L --retry 3 --retry-delay 2 -o "$_dest" "$_url" && [ -s "$_dest" ]; then
+      return 0
+    fi
+    rm -f -- "$_dest"
+  fi
+  if command -v wget >/dev/null; then
+    verbose "Found wget ... fetching $_url"
+    if wget ${__MVNW_QUIET_WGET:+"$__MVNW_QUIET_WGET"} "$_url" -O "$_dest" && [ -s "$_dest" ]; then
+      return 0
+    fi
+    rm -f -- "$_dest"
+  fi
+  return 1
+}
+
+download_urls="$distributionUrl"
+case "$distributionUrl" in
+  */org/apache/maven/apache-maven/*/apache-maven-*-bin.*)
+    __mvn_ver="${distributionUrlName#apache-maven-}"
+    __mvn_ver="${__mvn_ver%%-*}"
+    download_urls="$distributionUrl https://dlcdn.apache.org/maven/maven-3/${__mvn_ver}/binaries/${distributionUrlName} https://archive.apache.org/dist/maven/maven-3/${__mvn_ver}/binaries/${distributionUrlName} https://repo1.maven.org/maven2/org/apache/maven/apache-maven/${__mvn_ver}/${distributionUrlName}"
+    ;;
+esac
+
+__mvn_downloaded=false
+if [ -z "${MVNW_USERNAME-}" ]; then
+  for __candidate_url in $download_urls; do
+    if download_with_http_clients "$__candidate_url" "$TMP_DOWNLOAD_DIR/$distributionUrlName"; then
+      __mvn_downloaded=true
+      break
+    fi
+  done
+fi
+
+if [ "$__mvn_downloaded" != true ] && set_java_home; then
   verbose "Falling back to use Java to download"
   javaSource="$TMP_DOWNLOAD_DIR/Downloader.java"
   targetZip="$TMP_DOWNLOAD_DIR/$distributionUrlName"
@@ -219,8 +253,16 @@ elif set_java_home; then
   verbose " - Compiling Downloader.java ..."
   "$(native_path "$JAVACCMD")" "$(native_path "$javaSource")" || die "Failed to compile Downloader.java"
   verbose " - Running Downloader.java ..."
-  "$(native_path "$JAVACMD")" -cp "$(native_path "$TMP_DOWNLOAD_DIR")" Downloader "$distributionUrl" "$(native_path "$targetZip")"
+  for __candidate_url in $download_urls; do
+    rm -f -- "$targetZip"
+    if "$(native_path "$JAVACMD")" -cp "$(native_path "$TMP_DOWNLOAD_DIR")" Downloader "$__candidate_url" "$(native_path "$targetZip")" && [ -s "$targetZip" ]; then
+      __mvn_downloaded=true
+      break
+    fi
+  done
 fi
+
+[ "$__mvn_downloaded" = true ] || die "Failed to fetch Maven distribution ($distributionUrlName) from primary and fallback mirrors"
 
 # If specified, validate the SHA-256 sum of the Maven distribution zip file
 if [ -n "${distributionSha256Sum-}" ]; then
