@@ -226,10 +226,14 @@ public class AuthorizationAuditingIntegrationTest {
         leaveType.setDefaultDays(15);
         leaveType = leaveTypeRepository.save(leaveType);
 
+        int futureYear = LocalDate.now().getYear() + 1;
+        LocalDate futureMonday = LocalDate.of(futureYear, 5, 1)
+                .with(java.time.temporal.TemporalAdjusters.nextOrSame(java.time.DayOfWeek.MONDAY));
+
         LeaveBalance balance = new LeaveBalance();
         balance.setEmployee(regularEmployee);
         balance.setLeaveType(leaveType);
-        balance.setYear(LocalDate.now().plusDays(20).getYear());
+        balance.setYear(futureYear);
         balance.setTotal(15);
         balance.setAvailable(15);
         balance.setUsed(0);
@@ -238,8 +242,8 @@ public class AuthorizationAuditingIntegrationTest {
         leaveRequest = new LeaveRequest();
         leaveRequest.setEmployee(regularEmployee);
         leaveRequest.setLeaveType(leaveType);
-        leaveRequest.setStartDate(LocalDate.now().plusDays(20));
-        leaveRequest.setEndDate(LocalDate.now().plusDays(22));
+        leaveRequest.setStartDate(futureMonday);
+        leaveRequest.setEndDate(futureMonday.plusDays(2));
         leaveRequest.setStatus(LeaveStatus.PENDING);
         leaveRequest.setReason("Annual family trip");
         leaveRequest = leaveRequestRepository.save(leaveRequest);

@@ -290,40 +290,48 @@ public class ApiAndDatabaseAuditIntegrationTest {
         annualLeave.setActive(true);
         annualLeave = leaveTypeRepository.save(annualLeave);
 
-        // 8. Leave Balances
-        LeaveBalance stdBalance = new LeaveBalance();
-        stdBalance.setEmployee(standardEmployee);
-        stdBalance.setLeaveType(annualLeave);
-        stdBalance.setTotal(25);
-        stdBalance.setAvailable(20);
-        stdBalance.setUsed(5);
-        stdBalance.setYear(LocalDate.now().getYear());
-        leaveBalanceRepository.save(stdBalance);
+        // 8. Leave Balances (current year + next calendar year to avoid December rollover flakiness)
+        int currentYear = LocalDate.now().getYear();
+        int futureYear = currentYear + 1;
+        for (int balYear : new int[]{currentYear, futureYear}) {
+            LeaveBalance stdBalance = new LeaveBalance();
+            stdBalance.setEmployee(standardEmployee);
+            stdBalance.setLeaveType(annualLeave);
+            stdBalance.setTotal(25);
+            stdBalance.setAvailable(20);
+            stdBalance.setUsed(5);
+            stdBalance.setYear(balYear);
+            leaveBalanceRepository.save(stdBalance);
 
-        LeaveBalance peerBalance = new LeaveBalance();
-        peerBalance.setEmployee(peerEmployee);
-        peerBalance.setLeaveType(annualLeave);
-        peerBalance.setTotal(25);
-        peerBalance.setAvailable(25);
-        peerBalance.setUsed(0);
-        peerBalance.setYear(LocalDate.now().getYear());
-        leaveBalanceRepository.save(peerBalance);
+            LeaveBalance peerBalance = new LeaveBalance();
+            peerBalance.setEmployee(peerEmployee);
+            peerBalance.setLeaveType(annualLeave);
+            peerBalance.setTotal(25);
+            peerBalance.setAvailable(25);
+            peerBalance.setUsed(0);
+            peerBalance.setYear(balYear);
+            leaveBalanceRepository.save(peerBalance);
 
-        LeaveBalance mgrBalance = new LeaveBalance();
-        mgrBalance.setEmployee(managerEmployee);
-        mgrBalance.setLeaveType(annualLeave);
-        mgrBalance.setTotal(25);
-        mgrBalance.setAvailable(20);
-        mgrBalance.setUsed(5);
-        mgrBalance.setYear(LocalDate.now().getYear());
-        leaveBalanceRepository.save(mgrBalance);
+            LeaveBalance mgrBalance = new LeaveBalance();
+            mgrBalance.setEmployee(managerEmployee);
+            mgrBalance.setLeaveType(annualLeave);
+            mgrBalance.setTotal(25);
+            mgrBalance.setAvailable(20);
+            mgrBalance.setUsed(5);
+            mgrBalance.setYear(balYear);
+            leaveBalanceRepository.save(mgrBalance);
+        }
 
-        // 9. Leave Requests
+        // 9. Leave Requests (strictly intra-year Mon-Wed ranges in May next year, separate from June tests)
+        LocalDate stdLeaveStart = LocalDate.of(futureYear, 5, 1)
+                .with(java.time.temporal.TemporalAdjusters.nextOrSame(java.time.DayOfWeek.MONDAY));
+        LocalDate peerLeaveStart = stdLeaveStart.plusWeeks(1);
+
         standardLeave = new LeaveRequest();
         standardLeave.setEmployee(standardEmployee);
         standardLeave.setLeaveType(annualLeave);
-        standardLeave.setStartDate(LocalDate.now().plusDays(20));
-        standardLeave.setEndDate(LocalDate.now().plusDays(22));
+        standardLeave.setStartDate(stdLeaveStart);
+        standardLeave.setEndDate(stdLeaveStart.plusDays(2));
         standardLeave.setStatus(LeaveStatus.PENDING);
         standardLeave.setReason("Standard vacation");
         standardLeave = leaveRequestRepository.saveAndFlush(standardLeave);
@@ -331,8 +339,8 @@ public class ApiAndDatabaseAuditIntegrationTest {
         peerLeave = new LeaveRequest();
         peerLeave.setEmployee(peerEmployee);
         peerLeave.setLeaveType(annualLeave);
-        peerLeave.setStartDate(LocalDate.now().plusDays(25));
-        peerLeave.setEndDate(LocalDate.now().plusDays(27));
+        peerLeave.setStartDate(peerLeaveStart);
+        peerLeave.setEndDate(peerLeaveStart.plusDays(2));
         peerLeave.setStatus(LeaveStatus.PENDING);
         peerLeave.setReason("Peer vacation");
         peerLeave = leaveRequestRepository.saveAndFlush(peerLeave);
@@ -777,11 +785,13 @@ public class ApiAndDatabaseAuditIntegrationTest {
         @Test
         @DisplayName("Audit Optimistic Locking: Version column increments and prevents lost updates")
         void testOptimisticLockingOnLeaveRequest() {
+            LocalDate lockStart = LocalDate.of(LocalDate.now().getYear() + 1, 7, 1)
+                    .with(java.time.temporal.TemporalAdjusters.nextOrSame(java.time.DayOfWeek.MONDAY));
             LeaveRequest request = new LeaveRequest();
             request.setEmployee(standardEmployee);
             request.setLeaveType(annualLeave);
-            request.setStartDate(LocalDate.now().plusDays(20));
-            request.setEndDate(LocalDate.now().plusDays(22));
+            request.setStartDate(lockStart);
+            request.setEndDate(lockStart.plusDays(2));
             request.setStatus(LeaveStatus.PENDING);
             request.setReason("Annual vacation trip");
             request = leaveRequestRepository.saveAndFlush(request);
@@ -839,12 +849,14 @@ public class ApiAndDatabaseAuditIntegrationTest {
         @Test
         @DisplayName("Audit Overlapping Leave Rejection: Consecutive overlapping leaves return 400")
         void testOverlappingLeaveApplicationRejection() throws Exception {
+            LocalDate baseStart = LocalDate.of(LocalDate.now().getYear() + 1, 8, 1)
+                    .with(java.time.temporal.TemporalAdjusters.nextOrSame(java.time.DayOfWeek.MONDAY));
             // First valid leave request
             LeaveRequest firstLeave = new LeaveRequest();
             firstLeave.setEmployee(standardEmployee);
             firstLeave.setLeaveType(annualLeave);
-            firstLeave.setStartDate(LocalDate.now().plusDays(10));
-            firstLeave.setEndDate(LocalDate.now().plusDays(14));
+            firstLeave.setStartDate(baseStart);
+            firstLeave.setEndDate(baseStart.plusDays(4));
             firstLeave.setStatus(LeaveStatus.APPROVED);
             firstLeave.setReason("First conference trip");
             leaveRequestRepository.saveAndFlush(firstLeave);
@@ -852,8 +864,8 @@ public class ApiAndDatabaseAuditIntegrationTest {
             // Second leave overlapping with first
             LeaveRequestDTO overlappingDto = new LeaveRequestDTO();
             overlappingDto.setLeaveTypeId(annualLeave.getId());
-            overlappingDto.setStartDate(LocalDate.now().plusDays(12)); // Overlaps with [10..14]
-            overlappingDto.setEndDate(LocalDate.now().plusDays(16));
+            overlappingDto.setStartDate(baseStart.plusDays(1)); // Overlaps with [Mon..Fri]
+            overlappingDto.setEndDate(baseStart.plusDays(3));
             overlappingDto.setReason("Conflicting workshop");
 
             mockMvc.perform(post("/api/leave-requests")
@@ -868,11 +880,13 @@ public class ApiAndDatabaseAuditIntegrationTest {
         @Test
         @DisplayName("Audit Leave Cancellation: Non-pending, non-approved leaves cannot be cancelled")
         void testCannotCancelRejectedLeave() throws Exception {
+            LocalDate rejectedStart = LocalDate.of(LocalDate.now().getYear() + 1, 9, 1)
+                    .with(java.time.temporal.TemporalAdjusters.nextOrSame(java.time.DayOfWeek.MONDAY));
             LeaveRequest rejectedLeave = new LeaveRequest();
             rejectedLeave.setEmployee(standardEmployee);
             rejectedLeave.setLeaveType(annualLeave);
-            rejectedLeave.setStartDate(LocalDate.now().plusDays(10));
-            rejectedLeave.setEndDate(LocalDate.now().plusDays(12));
+            rejectedLeave.setStartDate(rejectedStart);
+            rejectedLeave.setEndDate(rejectedStart.plusDays(2));
             rejectedLeave.setStatus(LeaveStatus.REJECTED);
             rejectedLeave.setReason("Doctor visit");
             rejectedLeave.setRejectionReason("Staffing shortage");
@@ -888,11 +902,13 @@ public class ApiAndDatabaseAuditIntegrationTest {
         @Test
         @DisplayName("Audit Authorization: Standard employee cannot approve leave requests")
         void testStandardEmployeeCannotApproveLeave() throws Exception {
+            LocalDate adminLeaveStart = LocalDate.of(LocalDate.now().getYear() + 1, 9, 15)
+                    .with(java.time.temporal.TemporalAdjusters.nextOrSame(java.time.DayOfWeek.MONDAY));
             LeaveRequest adminLeave = new LeaveRequest();
             adminLeave.setEmployee(adminEmployee);
             adminLeave.setLeaveType(annualLeave);
-            adminLeave.setStartDate(LocalDate.now().plusDays(15));
-            adminLeave.setEndDate(LocalDate.now().plusDays(17));
+            adminLeave.setStartDate(adminLeaveStart);
+            adminLeave.setEndDate(adminLeaveStart.plusDays(2));
             adminLeave.setStatus(LeaveStatus.PENDING);
             adminLeave.setReason("Executive retreat");
             adminLeave = leaveRequestRepository.saveAndFlush(adminLeave);
@@ -960,10 +976,11 @@ public class ApiAndDatabaseAuditIntegrationTest {
         @Test
         @DisplayName("Horizontal IDOR: Employee cannot check overlap for another employee")
         void testEmployeeCannotCheckOverlapForPeer_Returns403() throws Exception {
+            LocalDate peerCheckStart = peerLeave.getStartDate();
             mockMvc.perform(get("/api/leave-requests/check-overlap")
                             .header("Authorization", "Bearer " + employeeToken)
-                            .param("startDate", LocalDate.now().plusDays(25).toString())
-                            .param("endDate", LocalDate.now().plusDays(27).toString())
+                            .param("startDate", peerCheckStart.toString())
+                            .param("endDate", peerCheckStart.plusDays(2).toString())
                             .param("employeeId", peerEmployee.getId().toString()))
                     .andExpect(status().isForbidden());
         }
@@ -1138,12 +1155,14 @@ public class ApiAndDatabaseAuditIntegrationTest {
         @Test
         @DisplayName("Segregation of Duties: Manager CANNOT approve their own leave request")
         void testManagerSelfApprovalDefense_Returns403() throws Exception {
+            LocalDate mgrStart = LocalDate.of(LocalDate.now().getYear() + 1, 10, 1)
+                    .with(java.time.temporal.TemporalAdjusters.nextOrSame(java.time.DayOfWeek.MONDAY));
             // Create pending leave for manager
             LeaveRequest mgrLeave = new LeaveRequest();
             mgrLeave.setEmployee(managerEmployee);
             mgrLeave.setLeaveType(annualLeave);
-            mgrLeave.setStartDate(LocalDate.now().plusDays(40));
-            mgrLeave.setEndDate(LocalDate.now().plusDays(42));
+            mgrLeave.setStartDate(mgrStart);
+            mgrLeave.setEndDate(mgrStart.plusDays(2));
             mgrLeave.setStatus(LeaveStatus.PENDING);
             mgrLeave.setReason("Manager Personal Leave");
             mgrLeave = leaveRequestRepository.saveAndFlush(mgrLeave);

@@ -261,10 +261,14 @@ public class OwaspSecurityAuditIntegrationTest {
         leaveType.setDefaultDays(20);
         leaveType = leaveTypeRepository.save(leaveType);
 
+        int futureYear = LocalDate.now().getYear() + 1;
+        LocalDate emp2Start = LocalDate.of(futureYear, 5, 1)
+                .with(java.time.temporal.TemporalAdjusters.nextOrSame(java.time.DayOfWeek.MONDAY));
+
         LeaveBalance bal1 = new LeaveBalance();
         bal1.setEmployee(emp1Employee);
         bal1.setLeaveType(leaveType);
-        bal1.setYear(LocalDate.now().plusDays(10).getYear());
+        bal1.setYear(futureYear);
         bal1.setTotal(20);
         bal1.setAvailable(20);
         bal1.setUsed(0);
@@ -273,7 +277,7 @@ public class OwaspSecurityAuditIntegrationTest {
         LeaveBalance bal2 = new LeaveBalance();
         bal2.setEmployee(emp2Employee);
         bal2.setLeaveType(leaveType);
-        bal2.setYear(LocalDate.now().plusDays(10).getYear());
+        bal2.setYear(futureYear);
         bal2.setTotal(20);
         bal2.setAvailable(20);
         bal2.setUsed(0);
@@ -282,8 +286,8 @@ public class OwaspSecurityAuditIntegrationTest {
         emp2LeaveRequest = new LeaveRequest();
         emp2LeaveRequest.setEmployee(emp2Employee);
         emp2LeaveRequest.setLeaveType(leaveType);
-        emp2LeaveRequest.setStartDate(LocalDate.now().plusDays(10));
-        emp2LeaveRequest.setEndDate(LocalDate.now().plusDays(12));
+        emp2LeaveRequest.setStartDate(emp2Start);
+        emp2LeaveRequest.setEndDate(emp2Start.plusDays(2));
         emp2LeaveRequest.setStatus(LeaveStatus.PENDING);
         emp2LeaveRequest.setReason("Personal vacation");
         emp2LeaveRequest = leaveRequestRepository.save(emp2LeaveRequest);
@@ -615,11 +619,14 @@ public class OwaspSecurityAuditIntegrationTest {
         @Test
         @DisplayName("A04.3 - Segregation of Duties: Approver cannot approve their own leave request")
         void testBusinessLogic_selfApprovalPrevention() throws Exception {
+            int futureYear = LocalDate.now().getYear() + 1;
+            LocalDate mgrStart = LocalDate.of(futureYear, 6, 1)
+                    .with(java.time.temporal.TemporalAdjusters.nextOrSame(java.time.DayOfWeek.MONDAY));
             // Manager creates their own leave request
             LeaveBalance mgrBal = new LeaveBalance();
             mgrBal.setEmployee(managerEmployee);
             mgrBal.setLeaveType(leaveType);
-            mgrBal.setYear(LocalDate.now().plusDays(15).getYear());
+            mgrBal.setYear(futureYear);
             mgrBal.setTotal(20);
             mgrBal.setAvailable(20);
             mgrBal.setUsed(0);
@@ -628,8 +635,8 @@ public class OwaspSecurityAuditIntegrationTest {
             LeaveRequest mgrRequest = new LeaveRequest();
             mgrRequest.setEmployee(managerEmployee);
             mgrRequest.setLeaveType(leaveType);
-            mgrRequest.setStartDate(LocalDate.now().plusDays(15));
-            mgrRequest.setEndDate(LocalDate.now().plusDays(17));
+            mgrRequest.setStartDate(mgrStart);
+            mgrRequest.setEndDate(mgrStart.plusDays(2));
             mgrRequest.setStatus(LeaveStatus.PENDING);
             mgrRequest.setReason("Manager Vacation");
             mgrRequest = leaveRequestRepository.save(mgrRequest);

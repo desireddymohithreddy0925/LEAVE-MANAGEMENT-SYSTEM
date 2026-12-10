@@ -303,10 +303,14 @@ public class RbacAndEndpointAuthorizationAuditIntegrationTest {
         leaveType.setDefaultDays(20);
         leaveType = leaveTypeRepository.save(leaveType);
 
+        int futureYear = LocalDate.now().getYear() + 1;
+        LocalDate futureMonday = LocalDate.of(futureYear, 5, 1)
+                .with(java.time.temporal.TemporalAdjusters.nextOrSame(java.time.DayOfWeek.MONDAY));
+
         LeaveBalance bal1 = new LeaveBalance();
         bal1.setEmployee(subordinate1Employee);
         bal1.setLeaveType(leaveType);
-        bal1.setYear(LocalDate.now().plusDays(10).getYear());
+        bal1.setYear(futureYear);
         bal1.setTotal(20);
         bal1.setAvailable(20);
         bal1.setUsed(0);
@@ -315,8 +319,8 @@ public class RbacAndEndpointAuthorizationAuditIntegrationTest {
         sub1LeaveRequest = new LeaveRequest();
         sub1LeaveRequest.setEmployee(subordinate1Employee);
         sub1LeaveRequest.setLeaveType(leaveType);
-        sub1LeaveRequest.setStartDate(LocalDate.now().plusDays(10));
-        sub1LeaveRequest.setEndDate(LocalDate.now().plusDays(12));
+        sub1LeaveRequest.setStartDate(futureMonday);
+        sub1LeaveRequest.setEndDate(futureMonday.plusDays(2));
         sub1LeaveRequest.setStatus(LeaveStatus.PENDING);
         sub1LeaveRequest.setReason("Trip with family");
         sub1LeaveRequest = leaveRequestRepository.save(sub1LeaveRequest);
