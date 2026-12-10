@@ -699,7 +699,15 @@ export const RolesPermissions: React.FC = () => {
             </Grid>
 
             {usersError && (
-              <Alert severity="error" sx={{ mb: 2 }}>
+              <Alert
+                severity="error"
+                sx={{ mb: 2 }}
+                action={
+                  <Button color="inherit" size="small" onClick={loadUsers}>
+                    Retry
+                  </Button>
+                }
+              >
                 {usersError}
               </Alert>
             )}

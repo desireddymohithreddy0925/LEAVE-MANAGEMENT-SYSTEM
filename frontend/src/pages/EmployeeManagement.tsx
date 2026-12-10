@@ -143,7 +143,7 @@ export const EmployeeManagement: React.FC = () => {
       setErrorMsg(null);
 
       try {
-        if (departmentFilter === 'ALL') {
+        if (departmentFilter === 'ALL' && statusFilter === 'ALL') {
           const params: Record<string, string | number> = {
             page,
             size: rowsPerPage,
@@ -155,12 +155,18 @@ export const EmployeeManagement: React.FC = () => {
           const res = await apiClient.get<Page<Employee>>('/api/employees', { params });
           setEmployees(res.data?.content || []);
           setTotalElements(res.data?.totalElements ?? (res.data?.content?.length || 0));
-        } else {
+        } else if (departmentFilter !== 'ALL') {
           // Department-specific query uses dedicated endpoint for exact complete roster
           const res = await apiClient.get<Employee[]>(
             `/api/departments/${departmentFilter}/employees`
           );
           const list = res.data || [];
+          setEmployees(list);
+          setTotalElements(list.length);
+        } else {
+          // When filtering by employment status across all departments, load the full directory
+          // so client-side status filtering & pagination span every page rather than only page 0.
+          const list = await fetchAllEmployeesDirectory();
           setEmployees(list);
           setTotalElements(list.length);
         }
@@ -172,7 +178,7 @@ export const EmployeeManagement: React.FC = () => {
         setRefreshing(false);
       }
     },
-    [departmentFilter, page, rowsPerPage, sortOption, debouncedSearch]
+    [departmentFilter, statusFilter, page, rowsPerPage, sortOption, debouncedSearch]
   );
 
   useEffect(() => {
@@ -192,7 +198,7 @@ export const EmployeeManagement: React.FC = () => {
   const displayedEmployees = useMemo(() => {
     let list = [...employees];
 
-    if (departmentFilter !== 'ALL' && debouncedSearch) {
+    if ((departmentFilter !== 'ALL' || statusFilter !== 'ALL') && debouncedSearch) {
       const q = debouncedSearch.toLowerCase();
       list = list.filter(
         (emp) =>
@@ -207,7 +213,7 @@ export const EmployeeManagement: React.FC = () => {
       list = list.filter((emp) => emp.status === statusFilter);
     }
 
-    if (departmentFilter !== 'ALL') {
+    if (departmentFilter !== 'ALL' || statusFilter !== 'ALL') {
       const [field, dir] = sortOption.split(',');
       list.sort((a, b) => {
         const valA =
@@ -235,12 +241,12 @@ export const EmployeeManagement: React.FC = () => {
   }, [employees, departmentFilter, debouncedSearch, statusFilter, sortOption]);
 
   const paginatedRows = useMemo(() => {
-    if (departmentFilter === 'ALL') {
+    if (departmentFilter === 'ALL' && statusFilter === 'ALL') {
       return displayedEmployees;
     }
     const start = page * rowsPerPage;
     return displayedEmployees.slice(start, start + rowsPerPage);
-  }, [displayedEmployees, departmentFilter, page, rowsPerPage]);
+  }, [displayedEmployees, departmentFilter, statusFilter, page, rowsPerPage]);
 
   const paginationCount =
     departmentFilter === 'ALL' && statusFilter === 'ALL'

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Box,
   Card,
@@ -27,6 +27,7 @@ import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useNotification } from '../context/NotificationContext';
+import { parseApiError } from '../utils/organizationUtils';
 
 export const Login: React.FC = () => {
   const navigate = useNavigate();
@@ -38,6 +39,7 @@ export const Login: React.FC = () => {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const isSubmittingRef = useRef(false);
 
   // Field validation states
   const [emailError, setEmailError] = useState<string | null>(null);
@@ -122,6 +124,9 @@ export const Login: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmittingRef.current || loading) {
+      return;
+    }
 
     // Mark fields as touched
     setTouched({ email: true, password: true });
@@ -134,6 +139,7 @@ export const Login: React.FC = () => {
       return;
     }
 
+    isSubmittingRef.current = true;
     setLoading(true);
     setAuthError(null);
     setSessionNotice(null);
@@ -143,30 +149,27 @@ export const Login: React.FC = () => {
       showSuccess('Authentication successful. Welcome to the portal.');
       navigate(from, { replace: true });
     } catch (err: unknown) {
-      const axiosError = err as {
-        response?: {
-          status?: number;
-          data?: { message?: string; error?: string };
-        };
-      };
-
-      const status = axiosError.response?.status;
-      const serverMsg = axiosError.response?.data?.message || axiosError.response?.data?.error;
+      const parsed = parseApiError(
+        err,
+        'Unable to connect to authentication services. Please check your network and retry.'
+      );
+      const status = parsed.status;
+      const axiosError = err as { response?: { data?: { message?: string; error?: string } } };
+      const rawServerMsg = axiosError.response?.data?.message;
 
       if (status === 401) {
-        setAuthError(serverMsg || 'Invalid email address or password. Please verify your credentials.');
+        setAuthError(rawServerMsg || 'Invalid email address or password. Please verify your credentials.');
       } else if (status === 403) {
         setAuthError(
-          serverMsg || 'This account is locked or disabled. Please contact your system administrator.'
+          rawServerMsg || 'This account is locked or disabled. Please contact your system administrator.'
         );
       } else if (status === 429) {
         setAuthError('Too many login attempts. Please wait a few minutes before trying again.');
       } else {
-        setAuthError(
-          serverMsg || 'Unable to connect to authentication services. Please check your network and retry.'
-        );
+        setAuthError(parsed.message);
       }
     } finally {
+      isSubmittingRef.current = false;
       setLoading(false);
     }
   };

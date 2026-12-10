@@ -280,36 +280,35 @@ export const ApplyLeave: React.FC = () => {
       showSuccess('Leave application submitted successfully for manager review.');
       navigate('/my-leaves');
     } catch (err: unknown) {
+      const parsed = parseApiError(err, 'Failed to submit leave application.');
       const axiosErr = err as {
         response?: {
-          status?: number;
           data?: {
-            message?: string;
-            error?: string;
             errors?: Record<string, string>;
           };
         };
       };
 
       const data = axiosErr.response?.data;
-      const serverMessage = data?.message || data?.error || 'Failed to submit leave application.';
-      setBackendError(serverMessage);
+      setBackendError(parsed.message);
 
       // Map backend field-level validation errors onto form inputs
-      if (data?.errors && typeof data.errors === 'object') {
+      const mappedSource =
+        data?.errors && typeof data.errors === 'object' ? data.errors : parsed.fieldErrors;
+      if (Object.keys(mappedSource).length > 0) {
         const mapped: FieldErrors = {};
-        if (data.errors.leaveTypeId) mapped.leaveTypeId = data.errors.leaveTypeId;
-        if (data.errors.startDate) mapped.startDate = data.errors.startDate;
-        if (data.errors.endDate) mapped.endDate = data.errors.endDate;
-        if (data.errors.reason) mapped.reason = data.errors.reason;
+        if (mappedSource.leaveTypeId) mapped.leaveTypeId = mappedSource.leaveTypeId;
+        if (mappedSource.startDate) mapped.startDate = mappedSource.startDate;
+        if (mappedSource.endDate) mapped.endDate = mappedSource.endDate;
+        if (mappedSource.reason) mapped.reason = mappedSource.reason;
         // Global @ValidDateRange error maps under DTO name
-        if (data.errors.leaveRequestDTO && !mapped.endDate) {
-          mapped.endDate = data.errors.leaveRequestDTO;
+        if (mappedSource.leaveRequestDTO && !mapped.endDate) {
+          mapped.endDate = mappedSource.leaveRequestDTO;
         }
         setFieldErrors((prev) => ({ ...prev, ...mapped }));
       }
 
-      showError(serverMessage);
+      showError(parsed.message);
     } finally {
       isSubmittingRef.current = false;
       setSubmitting(false);

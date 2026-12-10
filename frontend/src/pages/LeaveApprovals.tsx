@@ -50,7 +50,7 @@ import {
   RejectLeaveDialog,
   ApprovalOutcome,
 } from '../components/manager/LeaveApprovalDecisionDialogs';
-import { getDualApprovalActionState } from '../utils/organizationUtils';
+import { getDualApprovalActionState, parseApiError } from '../utils/organizationUtils';
 
 type ApprovalTabFilter =
   | 'PENDING_QUEUE'
@@ -151,12 +151,12 @@ export const LeaveApprovals: React.FC = () => {
         setRequests(sorted);
         if (isRefresh) showSuccess('Approval queue synchronized with backend.');
       } catch (err: unknown) {
-        const axiosErr = err as { response?: { status?: number; data?: { message?: string } } };
-        const serverMsg = axiosErr.response?.data?.message;
-        if (axiosErr.response?.status === 403) {
-          setErrorMsg(serverMsg || 'You do not have permission to view team leave requests.');
+        const parsed = parseApiError(err, 'Unable to load team leave requests. Please retry.');
+        const rawMsg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+        if (parsed.status === 403 && !rawMsg) {
+          setErrorMsg('You do not have permission to view team leave requests.');
         } else {
-          setErrorMsg(serverMsg || 'Unable to load team leave requests. Please retry.');
+          setErrorMsg(parsed.message);
         }
       } finally {
         setLoading(false);

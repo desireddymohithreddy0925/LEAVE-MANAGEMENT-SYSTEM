@@ -4,17 +4,21 @@ import { ApiErrorResponse, Employee, LeaveRequest, Page } from '../types';
 export interface ParsedApiError {
   message: string;
   fieldErrors: Record<string, string>;
+  status?: number;
+  isTimeout?: boolean;
+  isNetworkError?: boolean;
 }
 
 /**
  * Extracts user-friendly summary and DTO field-level validation messages
- * from Spring Boot ErrorResponseDTO payloads.
+ * from Spring Boot ErrorResponseDTO payloads, HTTP status codes, and Axios transport failures.
  */
 export const parseApiError = (
   err: unknown,
   fallbackMessage = 'An unexpected error occurred. Please try again.'
 ): ParsedApiError => {
   const axiosErr = err as {
+    code?: string;
     response?: {
       status?: number;
       data?: Partial<ApiErrorResponse> | string;
@@ -22,33 +26,84 @@ export const parseApiError = (
     message?: string;
   };
 
+  const status = axiosErr?.response?.status;
+  const rawMessage = axiosErr?.message || '';
+  const isTimeout =
+    (!axiosErr?.response &&
+      (axiosErr?.code === 'ECONNABORTED' ||
+        axiosErr?.code === 'ETIMEDOUT' ||
+        /timeout/i.test(rawMessage))) ||
+    status === 408 ||
+    status === 504;
+
+  if (isTimeout) {
+    return {
+      message: 'The request timed out while waiting for the server. Please verify your connection and try again.',
+      fieldErrors: {},
+      status,
+      isTimeout: true,
+      isNetworkError: false,
+    };
+  }
+
+  const isNetworkError =
+    !axiosErr?.response &&
+    (axiosErr?.code === 'ERR_NETWORK' ||
+      /network error|failed to fetch|econnrefused/i.test(rawMessage) ||
+      status === undefined);
+
+  if (isNetworkError && rawMessage && !status && (axiosErr?.code === 'ERR_NETWORK' || /network error|failed to fetch|econnrefused/i.test(rawMessage))) {
+    return {
+      message: 'Unable to connect to the backend service. Please verify the server is running and check your network.',
+      fieldErrors: {},
+      isTimeout: false,
+      isNetworkError: true,
+    };
+  }
+
   const data = axiosErr?.response?.data;
-  if (typeof data === 'string' && data.trim()) {
-    return { message: data.trim(), fieldErrors: {} };
+  if (typeof data === 'string' && data.trim() && !/<[a-z][\s\S]*>/i.test(data)) {
+    return { message: data.trim(), fieldErrors: {}, status };
   }
 
   if (data && typeof data === 'object') {
     const fieldErrors =
       data.errors && typeof data.errors === 'object' ? { ...data.errors } : {};
+    const statusDefault = getStatusFallbackMessage(status, fallbackMessage);
     const summary =
       data.message ||
       (Object.keys(fieldErrors).length > 0
         ? Object.values(fieldErrors).join(', ')
-        : fallbackMessage);
-    return { message: summary, fieldErrors };
+        : statusDefault);
+    return { message: summary, fieldErrors, status };
   }
 
-  if (axiosErr?.response?.status === 403) {
+  if (status) {
     return {
-      message: 'You do not have permission to perform this action.',
+      message: getStatusFallbackMessage(status, fallbackMessage),
       fieldErrors: {},
+      status,
     };
   }
 
   return {
-    message: axiosErr?.message || fallbackMessage,
+    message: rawMessage || fallbackMessage,
     fieldErrors: {},
+    status,
   };
+};
+
+const getStatusFallbackMessage = (status: number | undefined, fallbackMessage: string): string => {
+  if (status === 400) return 'The request could not be processed due to invalid input data.';
+  if (status === 401) return 'Authentication required or session expired. Please sign in again.';
+  if (status === 403) return 'You do not have permission to perform this action.';
+  if (status === 404) return 'The requested resource could not be found.';
+  if (status === 409) return 'This operation conflicts with the current record state or a duplicate submission.';
+  if (status === 429) return 'Too many requests were sent. Please wait a moment and try again.';
+  if (status && status >= 500) {
+    return 'An internal server error occurred on the backend. Please try again later.';
+  }
+  return fallbackMessage;
 };
 
 export const getEmployeeInitials = (

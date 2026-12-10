@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import {
   Card,
   Typography,
@@ -48,6 +48,7 @@ import LoadingSpinner from '../components/common/LoadingSpinner';
 import PageHeader from '../components/common/PageHeader';
 import LeaveStatusChip from '../components/common/LeaveStatusChip';
 import { useNotification } from '../context/NotificationContext';
+import { parseApiError } from '../utils/organizationUtils';
 
 type FilterStatus = 'ALL' | LeaveStatus;
 
@@ -78,6 +79,7 @@ export const MyLeaves: React.FC = () => {
   // Cancellation dialog state
   const [cancelTarget, setCancelTarget] = useState<LeaveRequest | null>(null);
   const [cancelling, setCancelling] = useState<boolean>(false);
+  const isCancellingRef = useRef<boolean>(false);
 
   const currentYear = new Date().getFullYear();
   const yearOptions = useMemo(() => [currentYear + 1, currentYear, currentYear - 1, currentYear - 2], [currentYear]);
@@ -108,10 +110,8 @@ export const MyLeaves: React.FC = () => {
         setRequests(response.data?.content || []);
         setTotalElements(response.data?.totalElements ?? (response.data?.content?.length || 0));
       } catch (err: unknown) {
-        const axiosErr = err as { response?: { data?: { message?: string } } };
-        const message =
-          axiosErr.response?.data?.message || 'Unable to retrieve your leave history. Please try again.';
-        setErrorMsg(message);
+        const parsed = parseApiError(err, 'Unable to retrieve your leave history. Please try again.');
+        setErrorMsg(parsed.message);
         setRequests([]);
         setTotalElements(0);
       } finally {
@@ -164,8 +164,9 @@ export const MyLeaves: React.FC = () => {
   };
 
   const handleConfirmCancel = async () => {
-    if (!cancelTarget) return;
+    if (!cancelTarget || isCancellingRef.current || cancelling) return;
 
+    isCancellingRef.current = true;
     setCancelling(true);
     try {
       await apiClient.put(`/api/leave-requests/${cancelTarget.id}/cancel`);
@@ -177,9 +178,10 @@ export const MyLeaves: React.FC = () => {
       }
       await fetchLeaves(false);
     } catch (err: unknown) {
-      const axiosErr = err as { response?: { data?: { message?: string } } };
-      showError(axiosErr.response?.data?.message || 'Failed to cancel leave request.');
+      const parsed = parseApiError(err, 'Failed to cancel leave request.');
+      showError(parsed.message);
     } finally {
+      isCancellingRef.current = false;
       setCancelling(false);
     }
   };

@@ -137,15 +137,15 @@ export const ManagerDashboard: React.FC = () => {
 
         if (isRefresh) showSuccess('Manager dashboard refreshed with live team data.');
       } catch (err: unknown) {
-        const axiosErr = err as { response?: { status?: number; data?: { message?: string } } };
-        const serverMsg = axiosErr.response?.data?.message;
-        if (axiosErr.response?.status === 403) {
-          setErrorMsg(serverMsg || 'You lack LEAVE_VIEW_TEAM authorization to view manager team records.');
+        const parsed = parseApiError(
+          err,
+          'Unable to load manager team data. Ensure your user account is linked to a manager employee profile.'
+        );
+        const rawMsg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+        if (parsed.status === 403) {
+          setErrorMsg(rawMsg || 'You lack LEAVE_VIEW_TEAM authorization to view manager team records.');
         } else {
-          setErrorMsg(
-            serverMsg ||
-              'Unable to load manager team data. Ensure your user account is linked to a manager employee profile.'
-          );
+          setErrorMsg(parsed.message);
         }
       } finally {
         setLoading(false);

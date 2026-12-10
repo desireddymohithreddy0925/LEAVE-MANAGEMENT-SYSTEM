@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Box,
   Card,
@@ -40,6 +40,7 @@ export const Profile: React.FC = () => {
 
   const [openEditDialog, setOpenEditDialog] = useState<boolean>(false);
   const [savingProfile, setSavingProfile] = useState<boolean>(false);
+  const isSavingProfileRef = useRef<boolean>(false);
   const [profileForm, setProfileForm] = useState<EmployeeProfileUpdate>({
     firstName: '',
     lastName: '',
@@ -51,6 +52,7 @@ export const Profile: React.FC = () => {
   const [newPassword, setNewPassword] = useState<string>('');
   const [confirmPassword, setConfirmPassword] = useState<string>('');
   const [changingPassword, setChangingPassword] = useState<boolean>(false);
+  const isChangingPasswordRef = useRef<boolean>(false);
 
   useEffect(() => {
     if (employee) {
@@ -79,6 +81,7 @@ export const Profile: React.FC = () => {
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSavingProfileRef.current || savingProfile) return;
     const trimmedFirst = profileForm.firstName.trim();
     const trimmedLast = profileForm.lastName.trim();
     const trimmedPhone = (profileForm.phone || '').trim();
@@ -97,6 +100,7 @@ export const Profile: React.FC = () => {
     }
 
     try {
+      isSavingProfileRef.current = true;
       setSavingProfile(true);
       await apiClient.put<Employee>('/api/employees/me/profile', {
         firstName: trimmedFirst,
@@ -110,12 +114,14 @@ export const Profile: React.FC = () => {
       const parsed = parseApiError(err, 'Failed to update profile');
       showError(parsed.message);
     } finally {
+      isSavingProfileRef.current = false;
       setSavingProfile(false);
     }
   };
 
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isChangingPasswordRef.current || changingPassword) return;
 
     if (!currentPassword) {
       showError('Please enter your current password');
@@ -138,6 +144,7 @@ export const Profile: React.FC = () => {
     }
 
     try {
+      isChangingPasswordRef.current = true;
       setChangingPassword(true);
       const payload: PasswordChangeRequest = {
         currentPassword,
@@ -154,6 +161,7 @@ export const Profile: React.FC = () => {
       const parsed = parseApiError(err, 'Failed to change password');
       showError(parsed.message);
     } finally {
+      isChangingPasswordRef.current = false;
       setChangingPassword(false);
     }
   };

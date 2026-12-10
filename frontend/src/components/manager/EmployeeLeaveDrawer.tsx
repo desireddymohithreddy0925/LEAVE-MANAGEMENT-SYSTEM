@@ -18,6 +18,7 @@ import BadgeOutlinedIcon from '@mui/icons-material/BadgeOutlined';
 import BusinessOutlinedIcon from '@mui/icons-material/BusinessOutlined';
 import apiClient from '../../api/client';
 import { Employee, LeaveBalance, LeaveRequest } from '../../types';
+import { parseApiError } from '../../utils/organizationUtils';
 import LeaveStatusChip from '../common/LeaveStatusChip';
 
 interface EmployeeLeaveDrawerProps {
@@ -61,11 +62,11 @@ export const EmployeeLeaveDrawer: React.FC<EmployeeLeaveDrawerProps> = ({ employ
         }
       } catch (err: unknown) {
         if (!cancelled) {
-          const axiosErr = err as { response?: { data?: { message?: string } } };
-          setErrorMsg(
-            axiosErr.response?.data?.message ||
-              'Unable to retrieve leave balances and history for this team member.'
+          const parsed = parseApiError(
+            err,
+            'Unable to retrieve leave balances and history for this team member.'
           );
+          setErrorMsg(parsed.message);
         }
       } finally {
         if (!cancelled) setLoading(false);

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import {
   Dialog,
   DialogTitle,
@@ -19,6 +19,7 @@ import CancelOutlinedIcon from '@mui/icons-material/CancelOutlined';
 import AccountBalanceWalletOutlinedIcon from '@mui/icons-material/AccountBalanceWalletOutlined';
 import apiClient from '../../api/client';
 import { LeaveBalance, LeaveRequest } from '../../types';
+import { parseApiError } from '../../utils/organizationUtils';
 
 export interface ApprovalOutcome {
   updatedRequest: LeaveRequest;
@@ -57,6 +58,7 @@ export const ApproveLeaveDialog: React.FC<ApproveLeaveDialogProps> = ({
   onError,
 }) => {
   const [submitting, setSubmitting] = useState(false);
+  const isSubmittingRef = useRef(false);
   const [loadingBalance, setLoadingBalance] = useState(false);
   const [currentBalance, setCurrentBalance] = useState<LeaveBalance | null>(null);
 
@@ -100,7 +102,8 @@ export const ApproveLeaveDialog: React.FC<ApproveLeaveDialogProps> = ({
   const insufficientBalance = projectedAvailable !== null && projectedAvailable < 0;
 
   const handleConfirm = async () => {
-    if (!request) return;
+    if (!request || isSubmittingRef.current || submitting) return;
+    isSubmittingRef.current = true;
     setSubmitting(true);
     try {
       const approveRes = await apiClient.put<LeaveRequest>(`/api/leave-requests/${request.id}/approve`);
@@ -127,9 +130,10 @@ export const ApproveLeaveDialog: React.FC<ApproveLeaveDialogProps> = ({
         previousAvailable,
       });
     } catch (err: unknown) {
-      const axiosErr = err as { response?: { data?: { message?: string } } };
-      onError(axiosErr.response?.data?.message || 'Unable to approve leave request.');
+      const parsed = parseApiError(err, 'Unable to approve leave request.');
+      onError(parsed.message);
     } finally {
+      isSubmittingRef.current = false;
       setSubmitting(false);
     }
   };
@@ -295,6 +299,7 @@ export const RejectLeaveDialog: React.FC<RejectLeaveDialogProps> = ({
   const [reason, setReason] = useState('');
   const [reasonError, setReasonError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const isSubmittingRef = useRef(false);
 
   useEffect(() => {
     if (request) {
@@ -304,7 +309,7 @@ export const RejectLeaveDialog: React.FC<RejectLeaveDialogProps> = ({
   }, [request]);
 
   const handleConfirm = async () => {
-    if (!request) return;
+    if (!request || isSubmittingRef.current || submitting) return;
     const trimmed = reason.trim();
     if (!trimmed) {
       setReasonError('Rejection reason is mandatory.');
@@ -315,6 +320,7 @@ export const RejectLeaveDialog: React.FC<RejectLeaveDialogProps> = ({
       return;
     }
 
+    isSubmittingRef.current = true;
     setSubmitting(true);
     try {
       const res = await apiClient.put<LeaveRequest>(`/api/leave-requests/${request.id}/reject`, {
@@ -322,9 +328,10 @@ export const RejectLeaveDialog: React.FC<RejectLeaveDialogProps> = ({
       });
       onSuccess(res.data);
     } catch (err: unknown) {
-      const axiosErr = err as { response?: { data?: { message?: string } } };
-      onError(axiosErr.response?.data?.message || 'Unable to reject leave request.');
+      const parsed = parseApiError(err, 'Unable to reject leave request.');
+      onError(parsed.message);
     } finally {
+      isSubmittingRef.current = false;
       setSubmitting(false);
     }
   };
