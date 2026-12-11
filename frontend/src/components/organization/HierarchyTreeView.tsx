@@ -48,6 +48,19 @@ const EmployeeNodeCard: React.FC<EmployeeNodeCardProps> = ({
   return (
     <Box
       onClick={onClick}
+      role={onClick ? 'button' : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      aria-label={onClick ? `Focus hierarchy on ${formatEmployeeName(employee)}` : undefined}
+      onKeyDown={
+        onClick
+          ? (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onClick();
+              }
+            }
+          : undefined
+      }
       sx={{
         p: 2,
         borderRadius: '10px',
@@ -64,6 +77,12 @@ const EmployeeNodeCard: React.FC<EmployeeNodeCardProps> = ({
               borderColor: '#B8976C',
               transform: 'translateY(-1px)',
               boxShadow: '0 6px 18px rgba(17, 19, 21, 0.08)',
+            }
+          : undefined,
+        '&:focus-visible': onClick
+          ? {
+              outline: '2px solid #B8976C',
+              outlineOffset: '2px',
             }
           : undefined,
       }}
@@ -288,7 +307,11 @@ export const EmployeeHierarchyPanel: React.FC<EmployeeHierarchyPanelProps> = ({
             </Button>
           )}
           <Tooltip title="Refresh hierarchy">
-            <IconButton size="small" onClick={() => loadHierarchy(activeTarget)}>
+            <IconButton
+              size="small"
+              onClick={() => loadHierarchy(activeTarget)}
+              aria-label="Refresh reporting hierarchy"
+            >
               <RefreshOutlinedIcon fontSize="small" />
             </IconButton>
           </Tooltip>
@@ -546,7 +569,12 @@ const RecursiveTeamBranch: React.FC<RecursiveTeamBranchProps> = ({
               }}
             />
             {(leafReports.length > 0 || (team.subordinateTeams || []).length > 0) && (
-              <IconButton size="small" onClick={() => setExpanded((prev) => !prev)}>
+              <IconButton
+                size="small"
+                onClick={() => setExpanded((prev) => !prev)}
+                aria-label={expanded ? 'Collapse subordinate teams' : 'Expand subordinate teams'}
+                aria-expanded={expanded}
+              >
                 {expanded ? <ExpandLessIcon fontSize="small" /> : <ExpandMoreIcon fontSize="small" />}
               </IconButton>
             )}

@@ -8,19 +8,20 @@ export const NotFound: React.FC = () => {
   const navigate = useNavigate();
 
   return (
-    <Container maxWidth="sm" sx={{ py: 12 }}>
+    <Container maxWidth="sm" sx={{ py: { xs: 4, sm: 12 } }}>
       <Card
         sx={{
           textAlign: 'center',
-          p: 4,
+          p: { xs: 2, sm: 4 },
           border: '1px solid #EAE6DF',
           borderTop: '4px solid #B8976C',
         }}
       >
         <CardContent>
-          <SearchOffIcon sx={{ fontSize: 56, color: '#B8976C', mb: 2 }} />
+          <SearchOffIcon aria-hidden="true" sx={{ fontSize: 56, color: '#B8976C', mb: 2 }} />
           <Typography
             variant="h3"
+            component="h1"
             sx={{
               fontFamily: '"Playfair Display", Georgia, serif',
               fontWeight: 700,

@@ -17,6 +17,34 @@ export const MainLayout: React.FC = () => {
 
   return (
     <Box sx={{ display: 'flex', minHeight: '100vh', backgroundColor: '#FAF9F6', overflowX: 'hidden' }}>
+      {/* Keyboard Skip Link */}
+      <Box
+        component="a"
+        href="#main-content"
+        sx={{
+          position: 'fixed',
+          top: -9999,
+          left: 16,
+          zIndex: 1500,
+          px: 2,
+          py: 1,
+          borderRadius: 1.5,
+          backgroundColor: '#111315',
+          color: '#FAF9F6',
+          border: '2px solid #C5A880',
+          fontWeight: 600,
+          fontSize: '0.85rem',
+          textDecoration: 'none',
+          '&:focus, &:focus-visible': {
+            top: 12,
+            outline: '2px solid #C5A880',
+            outlineOffset: '2px',
+          },
+        }}
+      >
+        Skip to main content
+      </Box>
+
       {/* Sidebar Navigation Drawer */}
       <Sidebar mobileOpen={mobileOpen} onClose={handleCloseSidebar} />
 
@@ -32,15 +60,18 @@ export const MainLayout: React.FC = () => {
         }}
       >
         {/* Top Header */}
-        <Header onToggleSidebar={handleToggleSidebar} />
+        <Header onToggleSidebar={handleToggleSidebar} mobileOpen={mobileOpen} />
 
         {/* Dynamic Route View Container */}
         <Box
+          id="main-content"
           component="main"
+          tabIndex={-1}
           sx={{
             flexGrow: 1,
             py: { xs: 2.5, sm: 3.5 },
             px: { xs: 2, sm: 3 },
+            outline: 'none',
           }}
         >
           <Container maxWidth="lg" disableGutters>

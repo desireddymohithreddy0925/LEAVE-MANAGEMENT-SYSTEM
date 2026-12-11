@@ -222,6 +222,7 @@ export const EmployeeFormDialog: React.FC<EmployeeFormDialogProps> = ({
       onClose={() => !submitting && onClose()}
       maxWidth="md"
       fullWidth
+      aria-labelledby="employee-form-dialog-title"
       PaperProps={{
         sx: {
           borderRadius: '12px',
@@ -231,6 +232,8 @@ export const EmployeeFormDialog: React.FC<EmployeeFormDialogProps> = ({
       }}
     >
       <DialogTitle
+        component="div"
+        id="employee-form-dialog-header"
         sx={{
           backgroundColor: '#111315',
           color: '#FAF9F6',
@@ -259,6 +262,8 @@ export const EmployeeFormDialog: React.FC<EmployeeFormDialogProps> = ({
           </Box>
           <Box>
             <Typography
+              id="employee-form-dialog-title"
+              component="h2"
               variant="h6"
               sx={{
                 color: '#FAF9F6',
@@ -280,6 +285,7 @@ export const EmployeeFormDialog: React.FC<EmployeeFormDialogProps> = ({
           size="small"
           onClick={onClose}
           disabled={submitting}
+          aria-label="Close employee dialog"
           sx={{ color: '#9CA3AF', '&:hover': { color: '#FAF9F6' } }}
         >
           <CloseIcon fontSize="small" />

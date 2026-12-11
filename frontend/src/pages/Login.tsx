@@ -209,6 +209,7 @@ export const Login: React.FC = () => {
         >
           {/* Calendar Portal Icon */}
           <Box
+            aria-hidden="true"
             sx={{
               width: 48,
               height: 48,
@@ -226,6 +227,7 @@ export const Login: React.FC = () => {
           </Box>
           <Typography
             variant="h5"
+            component="h1"
             sx={{
               fontFamily: '"Playfair Display", Georgia, serif',
               fontWeight: 600,

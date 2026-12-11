@@ -325,6 +325,7 @@ export const LeaveApprovals: React.FC = () => {
                   onClick={() => fetchTeamRequests(true)}
                   disabled={refreshing}
                   size="small"
+                  aria-label="Sync approval queue"
                   sx={{
                     border: '1px solid #EAE6DF',
                     backgroundColor: '#FFFFFF',
@@ -685,6 +686,11 @@ export const LeaveApprovals: React.FC = () => {
                               <IconButton
                                 size="small"
                                 onClick={() => setDetailTarget(req)}
+                                aria-label={`View details for ${
+                                  req.employee
+                                    ? `${req.employee.firstName} ${req.employee.lastName}`
+                                    : `request ${req.id}`
+                                }`}
                                 sx={{
                                   border: '1px solid #EAE6DF',
                                   color: '#4B5563',
@@ -700,6 +706,7 @@ export const LeaveApprovals: React.FC = () => {
                                 <IconButton
                                   size="small"
                                   onClick={() => setInspectedEmployee(req.employee!)}
+                                  aria-label={`Inspect leave balances for ${req.employee.firstName} ${req.employee.lastName}`}
                                   sx={{
                                     border: '1px solid #EAE6DF',
                                     color: '#4B5563',

@@ -354,7 +354,11 @@ export const LeaveTypeManagement: React.FC = () => {
                   ),
                   endAdornment: searchQuery ? (
                     <InputAdornment position="end">
-                      <IconButton size="small" onClick={() => setSearchQuery('')}>
+                      <IconButton
+                        size="small"
+                        onClick={() => setSearchQuery('')}
+                        aria-label="Clear leave type search"
+                      >
                         <ClearIcon fontSize="small" />
                       </IconButton>
                     </InputAdornment>
@@ -474,6 +478,7 @@ export const LeaveTypeManagement: React.FC = () => {
                           <Tooltip title="Edit Leave Type">
                             <IconButton
                               size="small"
+                              aria-label={`Edit leave type ${lt.name}`}
                               onClick={() => {
                                 setEditingType(lt);
                                 setFormOpen(true);
@@ -487,6 +492,11 @@ export const LeaveTypeManagement: React.FC = () => {
                             <IconButton
                               size="small"
                               color={lt.active ? 'warning' : 'success'}
+                              aria-label={
+                                lt.active
+                                  ? `Deactivate policy ${lt.name}`
+                                  : `Activate policy ${lt.name}`
+                              }
                               onClick={() => setToggleTarget(lt)}
                             >
                               {lt.active ? (
@@ -501,6 +511,7 @@ export const LeaveTypeManagement: React.FC = () => {
                             <IconButton
                               size="small"
                               color="error"
+                              aria-label={`Delete leave type ${lt.name}`}
                               onClick={() => setDeleteTarget(lt)}
                             >
                               <DeleteOutlineIcon fontSize="small" />
@@ -534,8 +545,12 @@ export const LeaveTypeManagement: React.FC = () => {
         onClose={() => !actionBusy && setToggleTarget(null)}
         maxWidth="xs"
         fullWidth
+        aria-labelledby="toggle-leave-type-dialog-title"
       >
-        <DialogTitle sx={{ fontFamily: '"Playfair Display", Georgia, serif' }}>
+        <DialogTitle
+          id="toggle-leave-type-dialog-title"
+          sx={{ fontFamily: '"Playfair Display", Georgia, serif' }}
+        >
           {toggleTarget?.active ? 'Deactivate Leave Type?' : 'Activate Leave Type?'}
         </DialogTitle>
         <DialogContent>
@@ -566,8 +581,12 @@ export const LeaveTypeManagement: React.FC = () => {
         onClose={() => !actionBusy && setDeleteTarget(null)}
         maxWidth="xs"
         fullWidth
+        aria-labelledby="delete-leave-type-dialog-title"
       >
-        <DialogTitle sx={{ fontFamily: '"Playfair Display", Georgia, serif' }}>
+        <DialogTitle
+          id="delete-leave-type-dialog-title"
+          sx={{ fontFamily: '"Playfair Display", Georgia, serif' }}
+        >
           Delete Leave Type?
         </DialogTitle>
         <DialogContent>

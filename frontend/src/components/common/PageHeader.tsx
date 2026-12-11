@@ -46,9 +46,12 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
         {/* Editorial Serif Heading */}
         <Typography
           variant="h4"
+          component="h1"
           sx={{
             fontFamily: '"Playfair Display", "Cinzel", "Georgia", serif',
             fontWeight: 600,
+            fontSize: { xs: '1.5rem', sm: '2.125rem' },
+            lineHeight: { xs: 1.25, sm: 1.2 },
             color: '#16181B',
             letterSpacing: '-0.01em',
           }}
@@ -75,7 +78,19 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
         )}
       </Box>
 
-      {action && <Box sx={{ flexShrink: 0 }}>{action}</Box>}
+      {action && (
+        <Box
+          sx={{
+            flexShrink: 0,
+            width: { xs: '100%', sm: 'auto' },
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: 1,
+          }}
+        >
+          {action}
+        </Box>
+      )}
     </Box>
   );
 };

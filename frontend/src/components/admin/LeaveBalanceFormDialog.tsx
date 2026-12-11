@@ -199,6 +199,7 @@ export const LeaveBalanceFormDialog: React.FC<LeaveBalanceFormDialogProps> = ({
       onClose={() => !submitting && onClose()}
       maxWidth="sm"
       fullWidth
+      aria-labelledby="leave-balance-form-dialog-title"
       PaperProps={{
         sx: {
           borderRadius: '12px',
@@ -208,6 +209,8 @@ export const LeaveBalanceFormDialog: React.FC<LeaveBalanceFormDialogProps> = ({
       }}
     >
       <DialogTitle
+        component="div"
+        id="leave-balance-form-dialog-header"
         sx={{
           backgroundColor: '#111315',
           color: '#FAF9F6',
@@ -240,6 +243,8 @@ export const LeaveBalanceFormDialog: React.FC<LeaveBalanceFormDialogProps> = ({
           </Box>
           <Box>
             <Typography
+              id="leave-balance-form-dialog-title"
+              component="h2"
               variant="h6"
               sx={{
                 color: '#FAF9F6',
@@ -260,6 +265,7 @@ export const LeaveBalanceFormDialog: React.FC<LeaveBalanceFormDialogProps> = ({
           size="small"
           onClick={onClose}
           disabled={submitting}
+          aria-label="Close leave balance dialog"
           sx={{ color: '#9CA3AF', '&:hover': { color: '#FAF9F6' } }}
         >
           <CloseIcon fontSize="small" />

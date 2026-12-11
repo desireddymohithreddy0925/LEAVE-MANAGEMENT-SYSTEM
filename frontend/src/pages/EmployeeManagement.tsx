@@ -502,7 +502,11 @@ export const EmployeeManagement: React.FC = () => {
                     ),
                     endAdornment: searchInput ? (
                       <InputAdornment position="end">
-                        <IconButton size="small" onClick={() => setSearchInput('')}>
+                        <IconButton
+                          size="small"
+                          onClick={() => setSearchInput('')}
+                          aria-label="Clear employee search"
+                        >
                           <ClearIcon fontSize="small" />
                         </IconButton>
                       </InputAdornment>
@@ -788,6 +792,7 @@ export const EmployeeManagement: React.FC = () => {
                                 <Tooltip title="Profile & Governance Details">
                                   <IconButton
                                     size="small"
+                                    aria-label={`View details for ${formatEmployeeName(emp)}`}
                                     onClick={() => setDetailEmployee(emp)}
                                   >
                                     <VisibilityOutlinedIcon fontSize="small" />
@@ -798,6 +803,7 @@ export const EmployeeManagement: React.FC = () => {
                                   <Tooltip title="View Reporting Hierarchy">
                                     <IconButton
                                       size="small"
+                                      aria-label={`View reporting hierarchy for ${formatEmployeeName(emp)}`}
                                       onClick={() => handleOpenHierarchy(emp)}
                                     >
                                       <AccountTreeOutlinedIcon fontSize="small" />
@@ -809,6 +815,7 @@ export const EmployeeManagement: React.FC = () => {
                                   <Tooltip title="Leave Balances & History">
                                     <IconButton
                                       size="small"
+                                      aria-label={`View leave balances for ${formatEmployeeName(emp)}`}
                                       onClick={() => setLeaveDrawerEmployee(emp)}
                                     >
                                       <EventNoteOutlinedIcon fontSize="small" />
@@ -821,6 +828,7 @@ export const EmployeeManagement: React.FC = () => {
                                     <Tooltip title="Assign Manager">
                                       <IconButton
                                         size="small"
+                                        aria-label={`Assign manager for ${formatEmployeeName(emp)}`}
                                         onClick={() =>
                                           setAssignTarget({ type: 'employee', employee: emp })
                                         }
@@ -832,6 +840,7 @@ export const EmployeeManagement: React.FC = () => {
                                     <Tooltip title="Edit Employee">
                                       <IconButton
                                         size="small"
+                                        aria-label={`Edit employee ${formatEmployeeName(emp)}`}
                                         onClick={() => {
                                           setEditingEmployee(emp);
                                           setFormOpen(true);
@@ -845,6 +854,7 @@ export const EmployeeManagement: React.FC = () => {
                                       <IconButton
                                         size="small"
                                         color="error"
+                                        aria-label={`Delete employee ${formatEmployeeName(emp)}`}
                                         onClick={() => setDeleteTarget(emp)}
                                       >
                                         <DeleteOutlineIcon fontSize="small" />

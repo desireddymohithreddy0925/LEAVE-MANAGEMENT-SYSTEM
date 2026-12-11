@@ -128,6 +128,7 @@ export const LeaveTypeFormDialog: React.FC<LeaveTypeFormDialogProps> = ({
       onClose={() => !submitting && onClose()}
       maxWidth="sm"
       fullWidth
+      aria-labelledby="leave-type-form-dialog-title"
       PaperProps={{
         sx: {
           borderRadius: '12px',
@@ -137,6 +138,8 @@ export const LeaveTypeFormDialog: React.FC<LeaveTypeFormDialogProps> = ({
       }}
     >
       <DialogTitle
+        component="div"
+        id="leave-type-form-dialog-header"
         sx={{
           backgroundColor: '#111315',
           color: '#FAF9F6',
@@ -165,6 +168,8 @@ export const LeaveTypeFormDialog: React.FC<LeaveTypeFormDialogProps> = ({
           </Box>
           <Box>
             <Typography
+              id="leave-type-form-dialog-title"
+              component="h2"
               variant="h6"
               sx={{
                 color: '#FAF9F6',
@@ -183,6 +188,7 @@ export const LeaveTypeFormDialog: React.FC<LeaveTypeFormDialogProps> = ({
           size="small"
           onClick={onClose}
           disabled={submitting}
+          aria-label="Close leave type dialog"
           sx={{ color: '#9CA3AF', '&:hover': { color: '#FAF9F6' } }}
         >
           <CloseIcon fontSize="small" />

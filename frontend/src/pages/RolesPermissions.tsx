@@ -439,6 +439,16 @@ export const RolesPermissions: React.FC = () => {
                           <Box
                             key={role.id}
                             onClick={() => handleSelectRole(role.id)}
+                            role="button"
+                            tabIndex={0}
+                            aria-pressed={isSelected}
+                            aria-label={`Select role ${role.name}`}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                handleSelectRole(role.id);
+                              }
+                            }}
                             sx={{
                               p: 1.75,
                               borderRadius: '8px',
@@ -449,6 +459,10 @@ export const RolesPermissions: React.FC = () => {
                               transition: 'all 0.16s ease',
                               '&:hover': {
                                 borderColor: '#B8976C',
+                              },
+                              '&:focus-visible': {
+                                outline: '2px solid #B8976C',
+                                outlineOffset: '2px',
                               },
                             }}
                           >
@@ -847,6 +861,7 @@ export const RolesPermissions: React.FC = () => {
                                       size="small"
                                       color="warning"
                                       disabled={isSelf}
+                                      aria-label={`Lock account ${u.email}`}
                                       onClick={() => {
                                         setLockTarget(u);
                                         setLockReason('');
@@ -889,8 +904,10 @@ export const RolesPermissions: React.FC = () => {
         onClose={() => !savingMatrix && setSaveConfirmOpen(false)}
         maxWidth="sm"
         fullWidth
+        aria-labelledby="save-role-permissions-title"
       >
         <DialogTitle
+          id="save-role-permissions-title"
           sx={{
             fontFamily: '"Playfair Display", Georgia, serif',
             display: 'flex',
@@ -977,8 +994,12 @@ export const RolesPermissions: React.FC = () => {
         onClose={() => !lockBusy && setLockTarget(null)}
         maxWidth="xs"
         fullWidth
+        aria-labelledby="lock-user-dialog-title"
       >
-        <DialogTitle sx={{ fontFamily: '"Playfair Display", Georgia, serif' }}>
+        <DialogTitle
+          id="lock-user-dialog-title"
+          sx={{ fontFamily: '"Playfair Display", Georgia, serif' }}
+        >
           Lock User Account?
         </DialogTitle>
         <DialogContent>
@@ -1018,8 +1039,12 @@ export const RolesPermissions: React.FC = () => {
         onClose={() => !lockBusy && setUnlockTarget(null)}
         maxWidth="xs"
         fullWidth
+        aria-labelledby="unlock-user-dialog-title"
       >
-        <DialogTitle sx={{ fontFamily: '"Playfair Display", Georgia, serif' }}>
+        <DialogTitle
+          id="unlock-user-dialog-title"
+          sx={{ fontFamily: '"Playfair Display", Georgia, serif' }}
+        >
           Unlock User Account?
         </DialogTitle>
         <DialogContent>

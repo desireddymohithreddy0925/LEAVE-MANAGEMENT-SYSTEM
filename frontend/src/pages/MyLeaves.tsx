@@ -237,6 +237,7 @@ export const MyLeaves: React.FC = () => {
                   onClick={() => fetchLeaves(false)}
                   disabled={fetchingPage}
                   size="small"
+                  aria-label="Refresh leave requests"
                   sx={{
                     border: '1px solid #EAE6DF',
                     backgroundColor: '#FFFFFF',
@@ -529,6 +530,7 @@ export const MyLeaves: React.FC = () => {
                               <IconButton
                                 size="small"
                                 onClick={() => handleOpenDetails(req)}
+                                aria-label={`View details for leave request ${req.id}`}
                                 sx={{
                                   color: '#4B5563',
                                   border: '1px solid #EAE6DF',
@@ -598,6 +600,7 @@ export const MyLeaves: React.FC = () => {
         onClose={() => setDetailRequest(null)}
         maxWidth="sm"
         fullWidth
+        aria-labelledby="leave-detail-dialog-title"
         PaperProps={{
           sx: {
             borderRadius: 2,
@@ -606,10 +609,14 @@ export const MyLeaves: React.FC = () => {
         }}
       >
         <DialogTitle
+          component="div"
+          id="leave-detail-dialog-header"
           sx={{
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 1.5,
             borderBottom: '1px solid #EAE6DF',
             pb: 2,
           }}
@@ -622,6 +629,8 @@ export const MyLeaves: React.FC = () => {
               LEAVE REQUEST #{detailRequest?.id}
             </Typography>
             <Typography
+              id="leave-detail-dialog-title"
+              component="h2"
               variant="h6"
               sx={{ fontFamily: '"Playfair Display", Georgia, serif', fontWeight: 600, color: '#16181B' }}
             >
@@ -785,6 +794,7 @@ export const MyLeaves: React.FC = () => {
       <Dialog
         open={Boolean(cancelTarget)}
         onClose={() => !cancelling && setCancelTarget(null)}
+        aria-labelledby="cancel-leave-dialog-title"
         PaperProps={{
           sx: {
             borderRadius: 2,
@@ -794,6 +804,7 @@ export const MyLeaves: React.FC = () => {
         }}
       >
         <DialogTitle
+          id="cancel-leave-dialog-title"
           sx={{
             fontFamily: '"Playfair Display", Georgia, serif',
             fontWeight: 600,

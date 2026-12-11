@@ -296,6 +296,7 @@ export const LeaveBalanceManagement: React.FC = () => {
       <Tooltip title="Edit Quota / Available Balance">
         <IconButton
           size="small"
+          aria-label={`Edit leave balance for ${formatEmployeeName(bal.employee)}`}
           onClick={() => {
             setEditingBalance(bal);
             setFormOpen(true);
@@ -305,7 +306,12 @@ export const LeaveBalanceManagement: React.FC = () => {
         </IconButton>
       </Tooltip>
       <Tooltip title="Delete Balance Record">
-        <IconButton size="small" color="error" onClick={() => setDeleteTarget(bal)}>
+        <IconButton
+          size="small"
+          color="error"
+          aria-label={`Delete leave balance for ${formatEmployeeName(bal.employee)}`}
+          onClick={() => setDeleteTarget(bal)}
+        >
           <DeleteOutlineIcon fontSize="small" />
         </IconButton>
       </Tooltip>
@@ -827,7 +833,11 @@ export const LeaveBalanceManagement: React.FC = () => {
                     ),
                     endAdornment: searchQuery ? (
                       <InputAdornment position="end">
-                        <IconButton size="small" onClick={() => setSearchQuery('')}>
+                        <IconButton
+                          size="small"
+                          onClick={() => setSearchQuery('')}
+                          aria-label="Clear balance search"
+                        >
                           <ClearIcon fontSize="small" />
                         </IconButton>
                       </InputAdornment>
@@ -1086,8 +1096,12 @@ export const LeaveBalanceManagement: React.FC = () => {
         onClose={() => !deleting && setDeleteTarget(null)}
         maxWidth="xs"
         fullWidth
+        aria-labelledby="delete-balance-dialog-title"
       >
-        <DialogTitle sx={{ fontFamily: '"Playfair Display", Georgia, serif' }}>
+        <DialogTitle
+          id="delete-balance-dialog-title"
+          sx={{ fontFamily: '"Playfair Display", Georgia, serif' }}
+        >
           Delete Leave Balance?
         </DialogTitle>
         <DialogContent>

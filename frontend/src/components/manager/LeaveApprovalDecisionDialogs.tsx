@@ -144,6 +144,7 @@ export const ApproveLeaveDialog: React.FC<ApproveLeaveDialogProps> = ({
       onClose={() => !submitting && onClose()}
       maxWidth="sm"
       fullWidth
+      aria-labelledby="approve-leave-dialog-title"
       PaperProps={{
         sx: {
           borderRadius: 2,
@@ -152,7 +153,10 @@ export const ApproveLeaveDialog: React.FC<ApproveLeaveDialogProps> = ({
         },
       }}
     >
-      <DialogTitle sx={{ fontFamily: '"Playfair Display", Georgia, serif', fontWeight: 600, color: '#16181B' }}>
+      <DialogTitle
+        id="approve-leave-dialog-title"
+        sx={{ fontFamily: '"Playfair Display", Georgia, serif', fontWeight: 600, color: '#16181B' }}
+      >
         Approve Leave Request
       </DialogTitle>
 
@@ -342,6 +346,7 @@ export const RejectLeaveDialog: React.FC<RejectLeaveDialogProps> = ({
       onClose={() => !submitting && onClose()}
       maxWidth="sm"
       fullWidth
+      aria-labelledby="reject-leave-dialog-title"
       PaperProps={{
         sx: {
           borderRadius: 2,
@@ -350,7 +355,10 @@ export const RejectLeaveDialog: React.FC<RejectLeaveDialogProps> = ({
         },
       }}
     >
-      <DialogTitle sx={{ fontFamily: '"Playfair Display", Georgia, serif', fontWeight: 600, color: '#16181B' }}>
+      <DialogTitle
+        id="reject-leave-dialog-title"
+        sx={{ fontFamily: '"Playfair Display", Georgia, serif', fontWeight: 600, color: '#16181B' }}
+      >
         Reject Leave Request
       </DialogTitle>
 

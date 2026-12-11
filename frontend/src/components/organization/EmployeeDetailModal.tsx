@@ -265,6 +265,7 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
       onClose={() => !actionBusy && onClose()}
       maxWidth="md"
       fullWidth
+      aria-labelledby="employee-detail-dialog-title"
       PaperProps={{
         sx: {
           borderRadius: '12px',
@@ -275,6 +276,8 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
     >
       {/* Top Executive Header */}
       <DialogTitle
+        component="div"
+        id="employee-detail-dialog-header"
         sx={{
           backgroundColor: '#111315',
           color: '#FAF9F6',
@@ -301,6 +304,8 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
           <Box>
             <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
               <Typography
+                id="employee-detail-dialog-title"
+                component="h2"
                 variant="h5"
                 sx={{
                   color: '#FAF9F6',
@@ -338,6 +343,7 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
           size="small"
           onClick={onClose}
           disabled={actionBusy}
+          aria-label="Close employee details"
           sx={{ color: '#9CA3AF', '&:hover': { color: '#FAF9F6' } }}
         >
           <CloseIcon fontSize="small" />
@@ -857,8 +863,12 @@ export const DeleteEmployeeDialog: React.FC<DeleteEmployeeDialogProps> = ({
       onClose={() => !deleting && onClose()}
       maxWidth="xs"
       fullWidth
+      aria-labelledby="delete-employee-dialog-title"
     >
-      <DialogTitle sx={{ fontFamily: '"Playfair Display", Georgia, serif' }}>
+      <DialogTitle
+        id="delete-employee-dialog-title"
+        sx={{ fontFamily: '"Playfair Display", Georgia, serif' }}
+      >
         Delete Employee Record?
       </DialogTitle>
       <DialogContent>

@@ -212,7 +212,7 @@ export const Profile: React.FC = () => {
           >
             <CardContent sx={{ p: { xs: 3, sm: 4 } }}>
               {/* Header with avatar & name */}
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 2.5, mb: 3 }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 2.5, mb: 3, flexWrap: 'wrap' }}>
                 <Avatar
                   sx={{
                     width: 64,
@@ -241,7 +241,7 @@ export const Profile: React.FC = () => {
                   <Typography variant="body2" sx={{ color: '#6B7280', mt: 0.25 }}>
                     {employee?.department?.name || 'Leave Management System Member'}
                   </Typography>
-                  <Box sx={{ mt: 1, display: 'flex', gap: 1 }}>
+                  <Box sx={{ mt: 1, display: 'flex', gap: 1, flexWrap: 'wrap' }}>
                     <Chip
                       size="small"
                       label={employee?.status || (user?.active ? 'Active' : 'Inactive')}
@@ -451,6 +451,7 @@ export const Profile: React.FC = () => {
         onClose={handleCloseEdit}
         maxWidth="sm"
         fullWidth
+        aria-labelledby="edit-profile-dialog-title"
         PaperProps={{
           sx: {
             borderRadius: 2,
@@ -459,6 +460,7 @@ export const Profile: React.FC = () => {
         }}
       >
         <DialogTitle
+          id="edit-profile-dialog-title"
           sx={{
             fontFamily: '"Playfair Display", Georgia, serif',
             fontWeight: 600,

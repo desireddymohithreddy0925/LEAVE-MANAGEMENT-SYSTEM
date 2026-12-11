@@ -520,7 +520,11 @@ export const DepartmentManagement: React.FC = () => {
                     ),
                     endAdornment: searchQuery ? (
                       <InputAdornment position="end">
-                        <IconButton size="small" onClick={() => setSearchQuery('')}>
+                        <IconButton
+                          size="small"
+                          onClick={() => setSearchQuery('')}
+                          aria-label="Clear department search"
+                        >
                           <ClearIcon fontSize="small" />
                         </IconButton>
                       </InputAdornment>
@@ -715,6 +719,7 @@ export const DepartmentManagement: React.FC = () => {
                               <Tooltip title="View Department Tree">
                                 <IconButton
                                   size="small"
+                                  aria-label={`View reporting tree for ${dept.name}`}
                                   onClick={() => {
                                     setHierarchyFilterDeptId(dept.id);
                                     setActiveTab('HIERARCHY');
@@ -729,6 +734,7 @@ export const DepartmentManagement: React.FC = () => {
                                   <Tooltip title="Assign Department Head">
                                     <IconButton
                                       size="small"
+                                      aria-label={`Assign department head for ${dept.name}`}
                                       onClick={() =>
                                         setAssignTarget({ type: 'department', department: dept })
                                       }
@@ -738,7 +744,11 @@ export const DepartmentManagement: React.FC = () => {
                                   </Tooltip>
 
                                   <Tooltip title="Edit Department">
-                                    <IconButton size="small" onClick={() => openEditDept(dept)}>
+                                    <IconButton
+                                      size="small"
+                                      aria-label={`Edit department ${dept.name}`}
+                                      onClick={() => openEditDept(dept)}
+                                    >
                                       <EditOutlinedIcon fontSize="small" />
                                     </IconButton>
                                   </Tooltip>
@@ -747,6 +757,7 @@ export const DepartmentManagement: React.FC = () => {
                                     <IconButton
                                       size="small"
                                       color="error"
+                                      aria-label={`Delete department ${dept.name}`}
                                       onClick={() => setDeleteTarget(dept)}
                                     >
                                       <DeleteOutlineIcon fontSize="small" />
@@ -834,9 +845,12 @@ export const DepartmentManagement: React.FC = () => {
         onClose={() => !deptSubmitting && setDeptFormOpen(false)}
         maxWidth="xs"
         fullWidth
+        aria-labelledby="department-form-dialog-title"
         PaperProps={{ sx: { borderRadius: '12px', border: '1px solid #EAE6DF' } }}
       >
         <DialogTitle
+          component="div"
+          id="department-form-dialog-header"
           sx={{
             backgroundColor: '#111315',
             color: '#FAF9F6',
@@ -846,11 +860,14 @@ export const DepartmentManagement: React.FC = () => {
             justifyContent: 'space-between',
           }}
         >
-          <span>{editingDept ? 'Edit Department' : 'Create Department'}</span>
+          <span id="department-form-dialog-title">
+            {editingDept ? 'Edit Department' : 'Create Department'}
+          </span>
           <IconButton
             size="small"
             onClick={() => setDeptFormOpen(false)}
             disabled={deptSubmitting}
+            aria-label="Close department dialog"
             sx={{ color: '#9CA3AF' }}
           >
             <CloseIcon fontSize="small" />
@@ -936,7 +953,12 @@ export const DepartmentManagement: React.FC = () => {
                     : 'No Department Head Assigned'}
                 </Typography>
               </Box>
-              <IconButton size="small" onClick={() => setRosterDept(null)} sx={{ color: '#9CA3AF' }}>
+              <IconButton
+                size="small"
+                onClick={() => setRosterDept(null)}
+                aria-label="Close department roster"
+                sx={{ color: '#9CA3AF' }}
+              >
                 <CloseIcon fontSize="small" />
               </IconButton>
             </Box>
@@ -1060,9 +1082,12 @@ export const DepartmentManagement: React.FC = () => {
         onClose={() => setEmpHierarchyModalTarget(null)}
         maxWidth="md"
         fullWidth
+        aria-labelledby="emp-hierarchy-modal-title"
         PaperProps={{ sx: { borderRadius: '12px', border: '1px solid #EAE6DF' } }}
       >
         <DialogTitle
+          component="div"
+          id="emp-hierarchy-modal-header"
           sx={{
             backgroundColor: '#111315',
             color: '#FAF9F6',
@@ -1071,12 +1096,16 @@ export const DepartmentManagement: React.FC = () => {
             alignItems: 'center',
           }}
         >
-          <span style={{ fontFamily: '"Playfair Display", Georgia, serif' }}>
+          <span
+            id="emp-hierarchy-modal-title"
+            style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
+          >
             Employee Reporting Structure
           </span>
           <IconButton
             size="small"
             onClick={() => setEmpHierarchyModalTarget(null)}
+            aria-label="Close reporting structure dialog"
             sx={{ color: '#9CA3AF' }}
           >
             <CloseIcon fontSize="small" />
@@ -1111,8 +1140,12 @@ export const DepartmentManagement: React.FC = () => {
         onClose={() => !deleting && setDeleteTarget(null)}
         maxWidth="xs"
         fullWidth
+        aria-labelledby="delete-department-dialog-title"
       >
-        <DialogTitle sx={{ fontFamily: '"Playfair Display", Georgia, serif' }}>
+        <DialogTitle
+          id="delete-department-dialog-title"
+          sx={{ fontFamily: '"Playfair Display", Georgia, serif' }}
+        >
           Delete Department?
         </DialogTitle>
         <DialogContent>

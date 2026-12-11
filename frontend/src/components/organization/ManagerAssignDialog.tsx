@@ -131,6 +131,7 @@ export const ManagerAssignDialog: React.FC<ManagerAssignDialogProps> = ({
       onClose={() => !submitting && onClose()}
       maxWidth="sm"
       fullWidth
+      aria-labelledby="manager-assign-dialog-title"
       PaperProps={{
         sx: {
           borderRadius: '12px',
@@ -140,6 +141,8 @@ export const ManagerAssignDialog: React.FC<ManagerAssignDialogProps> = ({
       }}
     >
       <DialogTitle
+        component="div"
+        id="manager-assign-dialog-header"
         sx={{
           backgroundColor: '#111315',
           color: '#FAF9F6',
@@ -154,6 +157,8 @@ export const ManagerAssignDialog: React.FC<ManagerAssignDialogProps> = ({
           <SupervisorAccountOutlinedIcon sx={{ color: '#C8A882' }} />
           <Box>
             <Typography
+              id="manager-assign-dialog-title"
+              component="h2"
               variant="h6"
               sx={{
                 color: '#FAF9F6',
@@ -176,6 +181,7 @@ export const ManagerAssignDialog: React.FC<ManagerAssignDialogProps> = ({
           size="small"
           onClick={onClose}
           disabled={submitting}
+          aria-label="Close manager assignment dialog"
           sx={{ color: '#9CA3AF', '&:hover': { color: '#FAF9F6' } }}
         >
           <CloseIcon fontSize="small" />

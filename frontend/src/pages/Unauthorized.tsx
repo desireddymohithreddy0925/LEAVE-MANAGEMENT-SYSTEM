@@ -26,7 +26,7 @@ export const Unauthorized: React.FC<UnauthorizedProps> = ({ allowedRoles = [] })
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        p: 3,
+        p: { xs: 2, sm: 3 },
       }}
     >
       <Card
@@ -43,6 +43,7 @@ export const Unauthorized: React.FC<UnauthorizedProps> = ({ allowedRoles = [] })
       >
         <CardContent>
           <Box
+            aria-hidden="true"
             sx={{
               width: 64,
               height: 64,
@@ -76,6 +77,7 @@ export const Unauthorized: React.FC<UnauthorizedProps> = ({ allowedRoles = [] })
 
           <Typography
             variant="h5"
+            component="h1"
             sx={{
               fontFamily: '"Playfair Display", Georgia, serif',
               fontWeight: 600,

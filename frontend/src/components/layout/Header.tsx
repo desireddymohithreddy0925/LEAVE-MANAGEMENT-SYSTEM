@@ -4,6 +4,7 @@ import {
   Toolbar,
   Typography,
   IconButton,
+  ButtonBase,
   Box,
   Menu,
   MenuItem,
@@ -21,9 +22,10 @@ import { useAuth } from '../../context/AuthContext';
 
 interface HeaderProps {
   onToggleSidebar: () => void;
+  mobileOpen?: boolean;
 }
 
-export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
+export const Header: React.FC<HeaderProps> = ({ onToggleSidebar, mobileOpen = false }) => {
   const { user, employee, roles, logout } = useAuth();
   const navigate = useNavigate();
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
@@ -73,7 +75,9 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
             edge="start"
             onClick={onToggleSidebar}
             sx={{ display: { md: 'none' }, color: '#FAF9F6' }}
-            aria-label="open drawer"
+            aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            aria-expanded={mobileOpen}
+            aria-controls="mobile-navigation-drawer"
           >
             <MenuIcon />
           </IconButton>
@@ -145,8 +149,13 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
           />
 
           {/* User trigger button */}
-          <Box
+          <ButtonBase
+            id="account-menu-button"
             onClick={handleOpenMenu}
+            aria-label={`Account menu for ${displayName}`}
+            aria-haspopup="true"
+            aria-expanded={Boolean(anchorEl)}
+            aria-controls={Boolean(anchorEl) ? 'account-menu' : undefined}
             sx={{
               display: 'flex',
               alignItems: 'center',
@@ -158,6 +167,10 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
               transition: 'background-color 0.2s',
               '&:hover': {
                 backgroundColor: 'rgba(255, 255, 255, 0.06)',
+              },
+              '&:focus-visible': {
+                outline: '2px solid #C5A880',
+                outlineOffset: '2px',
               },
             }}
           >
@@ -183,13 +196,15 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
                 {employee?.employeeCode || user?.email}
               </Typography>
             </Box>
-          </Box>
+          </ButtonBase>
 
           {/* Dropdown Menu */}
           <Menu
+            id="account-menu"
             anchorEl={anchorEl}
             open={Boolean(anchorEl)}
             onClose={handleCloseMenu}
+            MenuListProps={{ 'aria-labelledby': 'account-menu-button' }}
             transformOrigin={{ horizontal: 'right', vertical: 'top' }}
             anchorOrigin={{ horizontal: 'right', vertical: 'bottom' }}
             PaperProps={{

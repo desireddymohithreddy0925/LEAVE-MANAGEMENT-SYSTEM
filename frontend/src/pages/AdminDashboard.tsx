@@ -896,6 +896,7 @@ export const AdminDashboard: React.FC = () => {
                                             size="small"
                                             color="warning"
                                             disabled={actionBusy}
+                                            aria-label={`Mark incident ${ev.id} under investigation`}
                                             onClick={() => handleInvestigateEvent(ev.id)}
                                           >
                                             <SearchIcon fontSize="small" />
@@ -907,6 +908,7 @@ export const AdminDashboard: React.FC = () => {
                                           size="small"
                                           color="success"
                                           disabled={actionBusy}
+                                          aria-label={`Resolve incident ${ev.id}`}
                                           onClick={() => {
                                             setResolveTarget(ev);
                                             setResolveNotes('Incident reviewed and mitigated');
@@ -920,6 +922,7 @@ export const AdminDashboard: React.FC = () => {
                                           size="small"
                                           color="inherit"
                                           disabled={actionBusy}
+                                          aria-label={`Mark incident ${ev.id} false positive`}
                                           onClick={() => handleFalsePositiveEvent(ev.id)}
                                         >
                                           <CancelOutlinedIcon fontSize="small" />
@@ -1112,8 +1115,12 @@ export const AdminDashboard: React.FC = () => {
         onClose={() => !actionBusy && setResolveTarget(null)}
         maxWidth="xs"
         fullWidth
+        aria-labelledby="resolve-security-event-title"
       >
-        <DialogTitle sx={{ fontFamily: '"Playfair Display", Georgia, serif' }}>
+        <DialogTitle
+          id="resolve-security-event-title"
+          sx={{ fontFamily: '"Playfair Display", Georgia, serif' }}
+        >
           Resolve Security Event #{resolveTarget?.id}
         </DialogTitle>
         <DialogContent>

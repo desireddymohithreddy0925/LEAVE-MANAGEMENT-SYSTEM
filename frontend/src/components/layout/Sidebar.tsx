@@ -116,6 +116,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onClose }) => {
     return (
       <ListItemButton
         key={item.text}
+        selected={isSelected}
+        aria-current={isSelected ? 'page' : undefined}
         onClick={() => handleNavigation(item.path)}
         sx={{
           mb: 0.75,
@@ -313,14 +315,16 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onClose }) => {
     <Box
       component="nav"
       sx={{ width: { md: SIDEBAR_WIDTH }, flexShrink: { md: 0 } }}
-      aria-label="mailbox folders"
+      aria-label="Primary navigation"
     >
       {/* Mobile Drawer */}
       <Drawer
+        id="mobile-navigation-drawer"
         variant="temporary"
         open={mobileOpen}
         onClose={onClose}
         ModalProps={{ keepMounted: true }}
+        PaperProps={{ 'aria-label': 'Mobile navigation menu' }}
         sx={{
           display: { xs: 'block', md: 'none' },
           '& .MuiDrawer-paper': {

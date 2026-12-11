@@ -6,6 +6,7 @@ import {
   Typography,
   IconButton,
   Button,
+  ButtonBase,
   Stack,
   ToggleButtonGroup,
   ToggleButton,
@@ -163,7 +164,7 @@ export const TeamLeaveCalendar: React.FC<TeamLeaveCalendarProps> = ({
               gap: 2,
             }}
           >
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
               <IconButton
                 size="small"
                 onClick={handlePrevMonth}
@@ -178,7 +179,7 @@ export const TeamLeaveCalendar: React.FC<TeamLeaveCalendarProps> = ({
                   fontFamily: '"Playfair Display", Georgia, serif',
                   fontWeight: 600,
                   color: '#16181B',
-                  minWidth: 165,
+                  minWidth: { xs: 130, sm: 165 },
                   textAlign: 'center',
                 }}
               >
@@ -278,10 +279,22 @@ export const TeamLeaveCalendar: React.FC<TeamLeaveCalendarProps> = ({
                   const isSelected = cell.iso === selectedDateIso;
 
                   return (
-                    <Box
+                    <ButtonBase
                       key={cell.iso}
                       onClick={() => setSelectedDateIso(cell.iso)}
+                      aria-label={`${cell.iso}${
+                        dayLeaves.length
+                          ? `, ${dayLeaves.length} leave record${dayLeaves.length === 1 ? '' : 's'}`
+                          : ''
+                      }`}
+                      aria-pressed={isSelected}
                       sx={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'stretch',
+                        justifyContent: 'flex-start',
+                        textAlign: 'left',
+                        width: '100%',
                         minHeight: 88,
                         p: 0.85,
                         borderRadius: 1.25,
@@ -301,6 +314,10 @@ export const TeamLeaveCalendar: React.FC<TeamLeaveCalendarProps> = ({
                         '&:hover': {
                           borderColor: '#B8976C',
                           backgroundColor: '#FAF8F4',
+                        },
+                        '&:focus-visible': {
+                          outline: '2px solid #B8976C',
+                          outlineOffset: '2px',
                         },
                       }}
                     >
@@ -373,7 +390,7 @@ export const TeamLeaveCalendar: React.FC<TeamLeaveCalendarProps> = ({
                           </Typography>
                         )}
                       </Stack>
-                    </Box>
+                    </ButtonBase>
                   );
                 })}
               </Box>

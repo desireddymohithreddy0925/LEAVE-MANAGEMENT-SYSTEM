@@ -137,6 +137,7 @@ export const TeamLeaveDetailModal: React.FC<TeamLeaveDetailModalProps> = ({
       onClose={onClose}
       maxWidth="md"
       fullWidth
+      aria-labelledby="team-leave-detail-dialog-title"
       PaperProps={{
         sx: {
           borderRadius: 2,
@@ -145,10 +146,14 @@ export const TeamLeaveDetailModal: React.FC<TeamLeaveDetailModalProps> = ({
       }}
     >
       <DialogTitle
+        component="div"
+        id="team-leave-detail-dialog-header"
         sx={{
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: 1.5,
           borderBottom: '1px solid #EAE6DF',
           backgroundColor: '#FAF9F6',
           pb: 2,
@@ -162,6 +167,8 @@ export const TeamLeaveDetailModal: React.FC<TeamLeaveDetailModalProps> = ({
             LEAVE REQUEST #{activeReq?.id} · APPROVAL INSPECTION
           </Typography>
           <Typography
+            id="team-leave-detail-dialog-title"
+            component="h2"
             variant="h6"
             sx={{ fontFamily: '"Playfair Display", Georgia, serif', fontWeight: 600, color: '#16181B' }}
           >

@@ -211,6 +211,7 @@ export const Dashboard: React.FC = () => {
                 <IconButton
                   onClick={() => loadDashboardData(true)}
                   disabled={refreshing}
+                  aria-label="Refresh dashboard data"
                   sx={{
                     border: '1px solid #EAE6DF',
                     backgroundColor: '#FFFFFF',

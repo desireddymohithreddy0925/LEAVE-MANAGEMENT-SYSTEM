@@ -133,6 +133,21 @@ export const theme = createTheme({
         body: {
           backgroundColor: '#FAF9F6',
           color: '#181A1D',
+          overflowX: 'hidden',
+        },
+        'button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, [role="button"]:focus-visible, [tabindex]:focus-visible': {
+          outline: '2px solid #B8976C',
+          outlineOffset: '2px',
+        },
+      },
+    },
+    MuiButtonBase: {
+      styleOverrides: {
+        root: {
+          '&.Mui-focusVisible': {
+            outline: '2px solid #B8976C',
+            outlineOffset: '2px',
+          },
         },
       },
     },
@@ -209,6 +224,41 @@ export const theme = createTheme({
         root: {
           fontWeight: 500,
           borderRadius: 6,
+        },
+      },
+    },
+    MuiTableContainer: {
+      styleOverrides: {
+        root: {
+          overflowX: 'auto',
+          WebkitOverflowScrolling: 'touch',
+        },
+      },
+    },
+    MuiTablePagination: {
+      styleOverrides: {
+        toolbar: {
+          flexWrap: 'wrap',
+          rowGap: 6,
+          paddingTop: 8,
+          paddingBottom: 8,
+          '@media (max-width: 600px)': {
+            paddingLeft: 8,
+            paddingRight: 8,
+          },
+        },
+        spacer: {
+          '@media (max-width: 600px)': {
+            display: 'none',
+          },
+        },
+      },
+    },
+    MuiDialogActions: {
+      styleOverrides: {
+        root: {
+          flexWrap: 'wrap',
+          gap: 8,
         },
       },
     },

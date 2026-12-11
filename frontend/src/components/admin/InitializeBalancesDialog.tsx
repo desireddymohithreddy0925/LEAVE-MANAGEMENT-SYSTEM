@@ -191,6 +191,7 @@ export const InitializeBalancesDialog: React.FC<InitializeBalancesDialogProps> =
       onClose={() => !running && onClose()}
       maxWidth="sm"
       fullWidth
+      aria-labelledby="initialize-balances-dialog-title"
       PaperProps={{
         sx: {
           borderRadius: '12px',
@@ -200,6 +201,8 @@ export const InitializeBalancesDialog: React.FC<InitializeBalancesDialogProps> =
       }}
     >
       <DialogTitle
+        component="div"
+        id="initialize-balances-dialog-header"
         sx={{
           backgroundColor: '#111315',
           color: '#FAF9F6',
@@ -228,6 +231,8 @@ export const InitializeBalancesDialog: React.FC<InitializeBalancesDialogProps> =
           </Box>
           <Box>
             <Typography
+              id="initialize-balances-dialog-title"
+              component="h2"
               variant="h6"
               sx={{
                 color: '#FAF9F6',
@@ -246,6 +251,7 @@ export const InitializeBalancesDialog: React.FC<InitializeBalancesDialogProps> =
           size="small"
           onClick={onClose}
           disabled={running}
+          aria-label="Close initialize leave balances dialog"
           sx={{ color: '#9CA3AF', '&:hover': { color: '#FAF9F6' } }}
         >
           <CloseIcon fontSize="small" />
