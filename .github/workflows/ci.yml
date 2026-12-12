@@ -82,10 +82,10 @@ jobs:
           retention-days: 14
 
   # ============================================================================
-  # 2. Frontend Build & Automated Test Suite (Vitest + RTL)
+  # 2. Frontend TypeScript, Automated Tests & Production Build Validation
   # ============================================================================
   frontend-tests:
-    name: Frontend Build & Automated Tests
+    name: Frontend Typecheck, Tests & Production Build Validation
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -105,11 +105,28 @@ jobs:
       - name: Install Frontend Dependencies
         run: npm ci
 
+      - name: Run Frontend TypeScript Compilation Check
+        run: npm run typecheck
+
       - name: Execute Frontend Automated Test Suite
         run: npm test
 
       - name: Verify Production TypeScript & Vite Build
         run: npm run build
+        env:
+          VITE_API_BASE_URL: /
+
+      - name: Validate Production Build Artifacts & Secret Scan
+        run: npm run verify:build
+        env:
+          EXPECT_SAME_ORIGIN_API: "true"
+
+      - name: Upload Frontend Production Bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist/
+          retention-days: 7
 
   # ============================================================================
   # 3. Postman / Newman API Contract Verification
@@ -198,7 +215,7 @@ jobs:
           fi
           echo "Non-root user check passed successfully."
 
-      - name: Run Trivy Vulnerability Scanner
+      - name: Run Trivy Vulnerability Scanner (Backend)
         run: |
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
             aquasec/trivy:latest image \
@@ -208,6 +225,38 @@ jobs:
             --format table \
             --exit-code 0 \
             leave-management-system:ci
+
+      - name: Build Frontend Docker Image
+        uses: docker/build-push-action@v5
+        with:
+          context: ./frontend
+          file: ./frontend/Dockerfile
+          load: true
+          tags: leave-management-frontend:ci
+          build-args: |
+            VITE_API_BASE_URL=/
+
+      - name: Verify Non-Root Frontend Runtime User & Build Integrity
+        run: |
+          FE_UID=$(docker run --rm --entrypoint id leave-management-frontend:ci -u)
+          FE_USER=$(docker run --rm --entrypoint whoami leave-management-frontend:ci)
+          echo "Frontend runtime UID: $FE_UID, User: $FE_USER"
+          if [ "$FE_UID" -eq 0 ]; then
+            echo "Security Audit Failed: Frontend Nginx container must run as non-root!"
+            exit 1
+          fi
+          docker run --rm --entrypoint ls leave-management-frontend:ci -la /usr/share/nginx/html/index.html
+
+      - name: Run Trivy Vulnerability Scanner (Frontend)
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            aquasec/trivy:latest image \
+            --severity CRITICAL,HIGH \
+            --ignore-unfixed \
+            --vuln-type os,library \
+            --format table \
+            --exit-code 0 \
+            leave-management-frontend:ci
 
   # ============================================================================
   # 4. Live Docker Compose End-to-End Deployment Verification
@@ -234,6 +283,8 @@ jobs:
           DB_PASSWORD=CiSecureDeploymentPassword2026!#Lms
           DB_PORT=5433
           APP_PORT=8080
+          FRONTEND_PORT=3000
+          VITE_API_BASE_URL=/
           JWT_SECRET=c2VjdXJlUmFuZG9tSldUU2VjcmV0S2V5MjAyNkZvckxlYXZlTWFuYWdlbWVudFN5c3RlbSE=
           JWT_EXPIRATION=900000
           JWT_REFRESH_EXPIRATION=604800000
@@ -255,9 +306,33 @@ jobs:
           CI: "true"
           ALLOW_DISPOSABLE_RUN: "true"
 
+      - name: Verify Frontend-to-Backend Connectivity via Nginx Proxy
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 15); do
+            if curl -sf http://localhost:3000/healthz >/dev/null; then
+              break
+            fi
+            sleep 2
+          done
+          curl -sf http://localhost:3000/healthz
+          curl -sf http://localhost:3000/ | grep -q '<div id="root"></div>'
+          SPA_STATUS=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/dashboard)
+          test "$SPA_STATUS" -eq 200
+          curl -sf http://localhost:3000/actuator/health | grep -q '"UP"'
+          LOGIN_JSON=$(curl -sf -X POST http://localhost:3000/api/auth/login \
+            -H 'Content-Type: application/json' \
+            -d '{"email":"admin@leavemanagement.com","password":"Admin@123"}')
+          ACCESS_TOKEN=$(echo "$LOGIN_JSON" | jq -r '.accessToken')
+          test -n "$ACCESS_TOKEN" && [ "$ACCESS_TOKEN" != "null" ]
+          curl -sf http://localhost:3000/api/leave-types \
+            -H "Authorization: Bearer $ACCESS_TOKEN" | jq -e 'type == "array"' >/dev/null
+
       - name: Capture Container Logs on Failure
         if: failure()
         run: |
+          echo "=== Frontend Container Logs ==="
+          docker compose logs frontend
           echo "=== Backend Application Logs ==="
           docker compose logs app
           echo "=== PostgreSQL Database Logs ==="
@@ -273,7 +348,7 @@ jobs:
   publish-image:
     name: Publish Image to GHCR
     runs-on: ubuntu-latest
-    needs: [docker-compose-e2e, postman-api-tests]
+    needs: [docker-compose-e2e, postman-api-tests, frontend-tests]
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
 
     steps:

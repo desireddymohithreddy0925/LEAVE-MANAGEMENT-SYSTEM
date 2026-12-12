@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "typecheck": "tsc --noEmit",
     "build": "tsc -b && vite build",
+    "verify:build": "node scripts/verify-production-build.mjs",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest"

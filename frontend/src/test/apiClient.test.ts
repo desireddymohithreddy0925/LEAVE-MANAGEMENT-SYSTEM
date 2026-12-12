@@ -6,6 +6,7 @@ import {
   getStoredRefreshToken,
   getStoredUser,
   refreshAccessToken,
+  resolveApiBaseUrl,
   setAuthSession,
   subscribeToAuthSession,
 } from '../api/client';
@@ -261,5 +262,15 @@ describe('apiClient & Session Token Refresh Security', () => {
     await expect(apiClient.get('/api/employees/me')).rejects.toThrow();
     expect(postSpy).toHaveBeenCalledTimes(1);
     expect(adapterSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('resolves VITE_API_BASE_URL cleanly across dev defaults, trailing slashes, and same-origin proxy modes', () => {
+    expect(resolveApiBaseUrl(undefined)).toBe('http://localhost:8080');
+    expect(resolveApiBaseUrl(undefined, '')).toBe('');
+    expect(resolveApiBaseUrl('')).toBe('');
+    expect(resolveApiBaseUrl('   ')).toBe('');
+    expect(resolveApiBaseUrl('/')).toBe('');
+    expect(resolveApiBaseUrl('http://localhost:8080/')).toBe('http://localhost:8080');
+    expect(resolveApiBaseUrl('https://api.enterprise.example/lms///')).toBe('https://api.enterprise.example/lms');
   });
 });

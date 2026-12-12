@@ -1,7 +1,29 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 import { AuthResponse, User } from '../types';
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080';
+const DEFAULT_DEV_API_BASE_URL = import.meta.env.PROD ? '' : 'http://localhost:8080';
+
+/**
+ * Resolves the API root from VITE_API_BASE_URL:
+ * - undefined: environment default ('http://localhost:8080' in dev/test, '' in production builds)
+ * - "" or "/": same-origin relative URLs ('') for Nginx/reverse-proxy deployments
+ * - explicit URL: normalized without trailing slashes
+ */
+export const resolveApiBaseUrl = (
+  rawValue: string | undefined,
+  defaultBaseUrl = DEFAULT_DEV_API_BASE_URL
+): string => {
+  if (rawValue === undefined) {
+    return defaultBaseUrl;
+  }
+  const trimmed = rawValue.trim();
+  if (trimmed === '' || trimmed === '/') {
+    return '';
+  }
+  return trimmed.replace(/\/+$/, '');
+};
+
+const API_BASE_URL = resolveApiBaseUrl(import.meta.env.VITE_API_BASE_URL);
 
 export const apiClient = axios.create({
   baseURL: API_BASE_URL,

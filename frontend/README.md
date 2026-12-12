@@ -78,34 +78,48 @@ For the full endpoint-by-endpoint contract matrix, DTO schema verification, envi
 - Node.js `>= 18`
 - Running Spring Boot Backend (default: `http://localhost:8080`)
 
+For the full CI/CD pipeline, Docker Nginx reverse-proxy setup, environment variable matrix, and production bundle secret-verification guide, see [DEPLOYMENT_CICD_GUIDE.md](./DEPLOYMENT_CICD_GUIDE.md).
+
 ### Environment Variables
 
-Create or inspect `frontend/.env` from `frontend/.env.example`:
+Create or inspect `frontend/.env` from `frontend/.env.example` (for local development) or `frontend/.env.production.example` (for production container builds):
 
 ```dotenv
 VITE_API_BASE_URL=http://localhost:8080
 ```
 
-- **Development (`vite.config.ts`)**:
-  - `npm run dev` serves on `http://localhost:5173` (`host: true`, `strictPort: false`).
-  - There is no Vite dev `/api` proxy configured; requests go cross-origin to `VITE_API_BASE_URL`.
-  - Backend CORS in `SecurityConfig.java` allows `http(s)://localhost:[*]` and `http(s)://127.0.0.1:[*]`. Accessing the Vite dev server via a LAN IP (`192.168.x.x:5173`) will be rejected by backend CORS unless CORS patterns or a Vite proxy are added.
-- **Production Considerations**:
-  - Running the compiled SPA from `frontend/dist` (`npm run build`) on a separate origin requires configuring backend CORS in `SecurityConfig.java` for the production origin, or serving the SPA behind a same-origin reverse proxy (e.g., Nginx routing `/` to static `dist/` and `/api` to the Spring Boot service). Currently `Dockerfile` and `docker-compose.yml` only build and run PostgreSQL (`db`) and the Spring Boot backend (`app`).
-  - `frontend/index.html` loads fonts from `https://fonts.googleapis.com` and `https://fonts.gstatic.com`. If deployed behind or served under backend security headers (`SecurityConfig.java` CSP specifies `font-src 'self'`), external Google Fonts must either be whitelisted in CSP or self-hosted.
+- **API Base Resolution (`src/api/client.ts` -> `resolveApiBaseUrl`)**:
+  - `VITE_API_BASE_URL=http://localhost:8080`: routes direct cross-origin requests to the local backend.
+  - `VITE_API_BASE_URL=/` or `VITE_API_BASE_URL=` (and default when `import.meta.env.PROD === true`): resolves to `""` (empty string) so requests target same-origin `/api/*` paths without embedding `localhost:8080` in `dist/` bundles.
+- **Development & Preview (`vite.config.ts`)**:
+  - `npm run dev` serves on `http://localhost:5173` and `npm run preview` serves on `http://localhost:4173`. Both proxy `/api/*` and `/actuator/*` to `VITE_DEV_PROXY_TARGET` (default `http://localhost:8080`), supporting both cross-origin (`VITE_API_BASE_URL=http://localhost:8080`) and same-origin (`VITE_API_BASE_URL=/`) modes.
+  - Direct cross-origin backend CORS in `SecurityConfig.java` allows `http(s)://localhost:[*]` and `http(s)://127.0.0.1:[*]`.
+- **Production Deployment (`frontend/Dockerfile`, `frontend/nginx.conf`, root `docker-compose.yml`)**:
+  - Full-stack Docker Compose includes `frontend` (`lms-frontend`, unprivileged Nginx listening on internal port `8080`, mapped by default to host `FRONTEND_PORT=3000`) serving the compiled SPA from `frontend/dist/` and reverse-proxying `/api/` and `/actuator/health` to `http://app:8080`.
+  - Deploying static assets on a separate origin without Nginx reverse proxy requires updating allowed origins in `SecurityConfig.java` (`corsConfigurationSource()`).
+  - `frontend/index.html` loads Google Fonts from `https://fonts.googleapis.com` and `https://fonts.gstatic.com`; if served behind a strict `font-src 'self'` CSP, either whitelist font origins or self-host the font files.
 
-### Install & Run Commands
+### Install, Check & Run Commands
 
 ```bash
 cd frontend
 npm install
 
+# TypeScript strict compilation check
+npm run typecheck
+
+# Automated test suite (Vitest + React Testing Library)
+npm test
+
 # Start development server (http://localhost:5173)
 npm run dev
 
-# Type-check and build production assets into frontend/dist
+# Build production assets into frontend/dist (use VITE_API_BASE_URL=/ for Nginx proxy)
 npm run build
 
-# Local preview of dist/ build only (not a production web server)
+# Verify bundle integrity and scan dist/ for embedded secrets
+npm run verify:build
+
+# Local preview of dist/ build with /api proxy (http://localhost:4173)
 npm run preview
 ```
