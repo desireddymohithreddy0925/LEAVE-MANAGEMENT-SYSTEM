@@ -9,17 +9,21 @@
 
 | Test File | Domain Covered | Tests | Status |
 | :--- | :--- | :---: | :---: |
-| [apiClient.test.ts](src/test/apiClient.test.ts) | Memory access-token isolation, `sessionStorage` refresh/user metadata persistence, `Bearer` interceptor, 401 refresh rotation & retry, single-flight concurrent 401 coalescing, auth endpoint loop prevention, revoked-refresh redirect (`/login?expired=true`), transient network error preservation | 9 | Passed |
+| [apiClient.test.ts](src/test/apiClient.test.ts) | Memory access-token isolation, `sessionStorage` refresh/user metadata persistence, `Bearer` interceptor, 401 refresh rotation & retry, single-flight concurrent 401 coalescing, auth endpoint loop prevention, revoked-refresh redirect (`/login?expired=true`), transient network error preservation, infinite-retry prevention, `resolveApiBaseUrl()` env/proxy URL resolution | 10 | Passed |
 | [AuthContext.test.tsx](src/test/AuthContext.test.tsx) | Unauthenticated boot check, email trimming + `ROLE_`-prefixed normalization + profile loading on login, 404 system-account handling (`SECURITY_OFFICER`), hard-reload refresh bootstrap, revoked bootstrap cleanup, `/api/auth/logout` session purge | 6 | Passed |
 | [ProtectedRoute.test.tsx](src/test/ProtectedRoute.test.tsx) | Auth verification spinner during `isLoading`, unauthenticated redirect to `/login` preserving destination `state.from`, `403` Unauthorized page rendering for disallowed role (`EMPLOYEE`), permitted access for `SECURITY_OFFICER` / unrestricted authenticated routes | 5 | Passed |
 | [RoleNavigation.test.tsx](src/test/RoleNavigation.test.tsx) | Tailored sidebar links per role (`EMPLOYEE`, `MANAGER`, `HR`, `ADMIN`, `SECURITY_OFFICER`), sidebar navigation click routing, `RoleDefaultRedirect` landing routes (`/` -> `/dashboard`, `/manager`, `/manager/approvals`, `/admin`) | 11 | Passed |
 | [ApplyLeave.test.tsx](src/test/ApplyLeave.test.tsx) | Required field & empty leave-type validation, past dates & reversed ranges, multi-calendar-year spans & weekend-only blocking, `>500` character reason limit, overlap warning display, target-year `/api/leave-balances/me` switch & insufficient-quota alert, dual sign-off + `Idempotency-Key` POST submission and `/my-leaves` redirect | 8 | Passed |
 | [ApprovalAndCancellation.test.tsx](src/test/ApprovalAndCancellation.test.tsx) | `MyLeaves` cancel button gating (`PENDING`, `PARTIALLY_APPROVED`, `APPROVED` vs hidden for `REJECTED`/`CANCELLED`), `PUT /api/leave-requests/{id}/cancel` confirmation flow & list reload, `ApproveLeaveDialog` balance projection & approval callback, `RejectLeaveDialog` mandatory trimmed reason validation, `LeaveApprovals` dual-approval stage lock (`Awaiting HR Sign-Off` for `MANAGER`), segregation-of-duties self-request disablement, `HR` second-stage approval completion | 6 | Passed |
-| **Total** | **6 Test Suites** | **45** | **45 Passed** |
+| [ApiIntegrationAndErrorHandling.test.tsx](src/test/ApiIntegrationAndErrorHandling.test.tsx) | `parseApiError` status normalization (`400/401/403/404/409/429/500`), timeouts & network outage diagnostics, retry banners, `useRef` synchronous double-submit prevention across forms/dialogs, paginated server/client filtering (`MyLeaves`, `RolesPermissions`, `EmployeeManagement`) | 19 | Passed |
+| [UiResponsivenessAndAccessibility.test.tsx](src/test/UiResponsivenessAndAccessibility.test.tsx) | Theme `:focus-visible` & responsive `TableContainer`/`TablePagination`/`DialogActions` overrides, skip link + `Primary navigation` landmark + `aria-current="page"`, mobile `375px` drawer toggle & `Header` keyboard `ButtonBase` menu, `<h1>` heading hierarchy, modal `aria-labelledby` & `Escape`/close buttons, table action `aria-label`s, keyboard `TeamLeaveCalendar` & `RolesPermissions` role selection | 6 | Passed |
+| **Total** | **8 Test Suites** | **71** | **71 Passed** |
 
 ---
 
 ## Verification Commands
 
-- Test execution: `npm --prefix frontend test` (`vitest run`)
-- Production typecheck & bundle build: `npm --prefix frontend run build` (`tsc -b && vite build`)
+- TypeScript strict compilation check: `npm --prefix frontend run typecheck` (`tsc --noEmit`)
+- Automated test execution: `npm --prefix frontend test` (`vitest run`)
+- Production typecheck & bundle build: `VITE_API_BASE_URL=/ npm --prefix frontend run build` (`tsc -b && vite build`)
+- Bundle integrity & secret scan: `EXPECT_SAME_ORIGIN_API=true npm --prefix frontend run verify:build`

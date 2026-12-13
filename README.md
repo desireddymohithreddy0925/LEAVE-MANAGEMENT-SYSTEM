@@ -348,12 +348,11 @@ A user is only granted access if they possess the required **Permission** AND sa
 - `PATCH /{id}/manager` - Assign reporting manager (with circular reference detection)
 - `PATCH /{id}/role` - Assign role to employee
 - `PUT /{id}/department` - Transfer employee to a department
-- `GET /department/{departmentId}` - List employees in a specific department
+- `GET /employees/department/{id}` removed; use `GET /api/departments/{id}/employees` (Departments controller below)
 - `GET /me` - Retrieve authenticated user's profile
 - `PUT /me/profile` - Update authenticated user's permitted fields (`firstName`, `lastName`, `phone`)
 - `PUT /{id}/profile` - Self-service profile update by ID (only allowed for self)
-- `PUT /me/password` - Update authenticated user's password (canonical endpoint)
-- `POST /me/change-password` - Deprecated password change endpoint (preserved for backward compatibility)
+- `PUT /me/password` - Update authenticated user's password (canonical endpoint; `POST /me/change-password` also active)
 - `GET /me/hierarchy` - Retrieve current employee's upward reporting chain and direct reports
 - `GET /{id}/hierarchy` - Retrieve employee hierarchy (requires self, manager-of, or admin scope)
 
@@ -362,6 +361,7 @@ A user is only granted access if they possess the required **Permission** AND sa
 - `GET /{id}/team` - Retrieve team members of manager ID (strictly isolated across managers)
 - `GET /me/team-hierarchy` - Retrieve authenticated manager's complete team tree with cycle protection
 - `GET /{id}/team-hierarchy` - Retrieve team tree for manager ID (manager-isolated, requires authorization)
+- `GET /me/leave-requests` - Retrieve paginated leave requests scoped to authenticated manager's team
 
 ### 4. Departments (`/api/departments`)
 - `GET /` - Get all departments
@@ -392,72 +392,73 @@ A user is only granted access if they possess the required **Permission** AND sa
 - `DELETE /{id}` - Delete a leave type
 
 ### 7. Leave Balances (`/api/leave-balances`)
+- `GET /me` - Retrieve authenticated employee's balances (`?year=YYYY`)
 - `GET /employee/{employeeId}` - Get leave balances for a specific employee
 - `POST /` - Manually create a leave balance entry
 - `PUT /{id}` - Adjust leave balance totals
-- `POST /initialize/{employeeId}` - Initialize annual leave quotas for an employee
+- `DELETE /{id}` - Delete unused leave balance record
+- `POST /employee/{employeeId}/initialize` - Initialize annual leave quotas (`?year=YYYY`) for an employee
 
 ### 8. Leave Requests (`/api/leave-requests`)
-- `GET /my-requests` - Get leave requests submitted by the authenticated employee
+- `GET /me` - Get paginated leave requests submitted by the authenticated employee
+- `GET /check-overlap` - Pre-check overlap conflicts (`?startDate=...&endDate=...`)
 - `GET /{id}` - Get leave request by ID (enforces self / manager-of data scope)
+- `GET /{id}/signoffs` - Retrieve dual-approval audit sign-offs for leave request ID
 - `GET /employee/{employeeId}` - Get leave requests for employee (scoped to employee or their manager)
-- `GET /team` - Get leave requests for the authenticated manager's team
-- `GET /department/{departmentId}` - Get leave requests for an entire department
+- `GET /status/{status}` - Filter organization leave requests by status (`LEAVE_VIEW_ALL`)
 - `GET /` - List all leave requests (requires `LEAVE_VIEW_ALL`)
-- `POST /` - Submit a new leave request (validates balance, overlap, weekends)
-- `PUT /{id}/approve` - Approve a leave request (requires `LEAVE_APPROVE` and manager scope)
-- `PUT /{id}/reject` - Reject a leave request with mandatory reason (requires `LEAVE_REJECT` and manager scope)
-- `PUT /{id}/cancel` - Cancel a leave request (restoring leave balance quota)
+- `POST` `/` - Submit a new leave request (validates balance, overlap, weekends, optional `requiresDualApproval`, `Idempotency-Key`)
+- `PUT /{id}/approve` - Approve a leave request (single-stage or dual-approval Stage 1/2)
+- `PUT /{id}/reject` - Reject a leave request with mandatory reason (`LEAVE_REJECT`)
+- `PUT /{id}/cancel` - Cancel a leave request (restoring leave balance quota if approved)
 
 ---
 
 ## CI/CD Pipeline (GitHub Actions)
 
-The repository features an enterprise-grade automated CI/CD pipeline ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) with 5 automated stages executed on every Pull Request and branch push:
+The repository features a full-stack automated CI/CD pipeline ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) including `build-and-test`, `frontend-tests` (`tsc --noEmit`, `vitest run`, `vite build`, and `verify:build` secret scan), `postman-api-tests`, `docker-build-and-security` (backend + unprivileged Nginx frontend images), `docker-compose-e2e` (live Postgres + Spring Boot + Nginx SPA/API proxy verification), and `publish-image` on pushes to `main`. See [`frontend/DEPLOYMENT_CICD_GUIDE.md`](frontend/DEPLOYMENT_CICD_GUIDE.md) and [`ARCHITECTURE_AND_API_DOCUMENTATION.md`](ARCHITECTURE_AND_API_DOCUMENTATION.md) for the complete full-stack blueprint.
 
 ```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                       GitHub Actions CI/CD Pipeline                         │
-└──────────────────────────────────────┬──────────────────────────────────────┘
-                                       │
-        ┌──────────────────────────────┴──────────────────────────────┐
-        ▼                                                             ▼
-┌──────────────────────────────┐              ┌──────────────────────────────┐
-│   1. Build & Unit/Integ      │              │  2. Postman Contract Tests   │
-│      Maven Compile & Tests   │              │     Newman Automated Suite   │
-│      Surefire Test Artifacts │              │     102+ Assertions          │
-└──────────────┬───────────────┘              └──────────────┬───────────────┘
-               │                                             │
-               ▼                                             │
-┌──────────────────────────────┐                             │
-│ 3. Docker Build & Security   │                             │
-│    Multi-Stage Image (GHA)   │                             │
-│    Non-Root UID 10001 Check  │                             │
-│    Trivy CVE Security Scan   │                             │
-└──────────────┬───────────────┘                             │
-               │                                             │
-               ▼                                             │
-┌──────────────────────────────┐                             │
-│ 4. Docker Compose E2E Cluster│                             │
-│    Postgres + Spring Cluster │                             │
-│    Liquibase Migrations Check│                             │
-│    Persistence Verification  │                             │
-│    24 Automated E2E Checks   │                             │
-└──────────────┬───────────────┘                             │
-               │                                             │
-               └───────────────────────┬─────────────────────┘
-                                       │ (push to main only)
-                                       ▼
-                      ┌──────────────────────────────┐
-                      │ 5. Publish to GHCR           │
-                      │    ghcr.io/repository:latest │
-                      │    ghcr.io/repository:<sha>  │
-                      └──────────────────────────────┘
+┌───────────────────────────────────────────────────────────────────────────────────┐
+│                         GitHub Actions CI/CD Pipeline                             │
+└─────────────────────────┬──────────────────────────────┬──────────────────────────┘
+                          │                              │
+                          ▼                              ▼
+        ┌──────────────────────────────────┐   ┌──────────────────────────────────┐
+        │ 1. Backend Build & Regression    │   │ 2. Frontend Typecheck, Vitest,   │
+        │    Maven Compile & Tests (PG 15) │   │    Vite Build & Secret Scan      │
+        │    Surefire Test Reports         │   │    frontend-dist Artifact        │
+        └─────────────────┬────────────────┘   └─────────────────┬────────────────┘
+                          │                                      │
+          ┌───────────────┴───────────────┐                      │
+          ▼                               ▼                      │
+┌──────────────────────────┐   ┌──────────────────────────┐      │
+│ 3. Postman API Contract  │   │ 4. Docker Security Audit │      │
+│    Newman Suite          │   │    Backend + Nginx FE    │      │
+│    102+ Assertions       │   │    Non-Root + Trivy Scan │      │
+└─────────┬────────────────┘   └──────────┬───────────────┘      │
+          │                               │                      │
+          │                               ▼                      │
+          │                    ┌──────────────────────────┐      │
+          │                    │ 5. Docker Compose E2E    │      │
+          │                    │    Postgres + App +      │      │
+          │                    │    Nginx SPA/API Proxy   │      │
+          │                    └──────────┬───────────────┘      │
+          │                               │                      │
+          └───────────────────────┬───────┴──────────────────────┘
+                                  │ (push to main / master)
+                                  ▼
+                 ┌──────────────────────────────────┐
+                 │ 6. Publish Backend Image to GHCR │
+                 │    ghcr.io/repository:latest     │
+                 │    ghcr.io/repository:<sha>      │
+                 └──────────────────────────────────┘
 ```
 
 ### Automated Stages:
-1. **Build & Automated Tests**: Compiles code against Java 21 Temurin, runs all JUnit unit & integration tests against a live PostgreSQL 15 service container, and uploads Surefire test reports.
-2. **Postman API Contract Testing**: Automatically starts the application and runs the full Newman test suite (56 requests, 102+ assertions) verifying contract compliance and error handling.
-3. **Docker Build & Security Audit**: Builds the multi-stage production image, verifies runtime non-root execution (`uid=10001(appuser)`), and runs a Trivy vulnerability scan.
-4. **Docker Compose E2E Deployment Validation**: Spins up the container cluster with ephemeral production secrets, runs the 24-check end-to-end deployment verification suite ([`validate-docker-deployment.sh`](validate-docker-deployment.sh)), and archives debug logs on failure.
-5. **Publish to GitHub Container Registry (GHCR)**: Automatically packages and publishes versioned images to GHCR on pushes to `main`.
+1. **Build & Automated Tests (`build-and-test`)**: Compiles Java 21 backend, runs JUnit unit & integration tests against PostgreSQL 15, and archives Surefire reports.
+2. **Frontend CI Validation (`frontend-tests`)**: Runs TypeScript compilation check (`tsc --noEmit`), Vitest + React Testing Library (`npm test`), same-origin Vite production build (`VITE_API_BASE_URL=/ npm run build`), bundle secret/origin leak verification (`verify:build`), and archives `frontend-dist`.
+3. **Postman API Contract Testing (`postman-api-tests`)**: Executes Newman contract verification against the live Spring Boot service.
+4. **Docker Build & Security Audit (`docker-build-and-security`)**: Builds both backend and non-root Nginx frontend images, checks runtime non-root execution, and runs Trivy CVE scans.
+5. **Docker Compose E2E Deployment Validation (`docker-compose-e2e`)**: Starts `db` + `app` + `frontend`, executes [`validate-docker-deployment.sh`](validate-docker-deployment.sh), and validates live SPA fallback & `/api/*` proxy connectivity through Nginx (`http://localhost:3000`).
+6. **Publish to GitHub Container Registry (`publish-image`)**: Publishes backend container images to GHCR on `main` / `master` pushes after backend, Newman, Compose E2E, and frontend jobs all pass.

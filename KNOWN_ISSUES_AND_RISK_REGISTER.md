@@ -1,17 +1,15 @@
 # Known Issues and Risk Register
-## Leave Management System (LMS) — Production Risk Assessment & Defect Dossier
+## Leave Management System (LMS) — Full-Stack Risk Assessment & Defect Dossier
 
-**Document Classification:** Production Risk & Defect Governance Dossier  
+**Document Classification:** Full-Stack Risk & Defect Governance Dossier  
 **Release Target:** v1.0.0-RELEASE  
-**Date:** November 21, 2026  
-**Auditor:** Antigravity Risk & Governance Board  
-**Overall Risk Status:** 🟢 **LOW / FULLY MITIGATED (Zero Blockers, 100% Operational Controls Active)**
+**Updated Date:** December 13, 2026  
+**Auditor:** Full-Stack Engineering & Security Audit  
+**Overall Risk Status:** 🟡 **LOW / CONTROLLED (Zero P0/P1 Application Blockers; Host Chrome DevTools & Local Docker Daemon Deferred to CI / Host Config)**
 
 ---
 
 ## 1. Risk Governance Taxonomy & Matrix
-
-Risks are categorized according to severity and likelihood under standard enterprise IT risk governance frameworks:
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────┐
@@ -20,66 +18,50 @@ Risks are categorized according to severity and likelihood under standard enterp
 │ LIKELIHOOD      │ LOW IMPACT    │ MEDIUM IMPACT │ HIGH / CRITICAL IMPACT    │
 ├─────────────────┼───────────────┼───────────────┼───────────────────────────┤
 │ HIGH            │ Low Risk      │ Medium Risk   │ High Risk [NONE]          │
-│ MEDIUM          │ Low Risk      │ Medium Risk   │ High Risk [NONE]          │
+│ MEDIUM          │ Low Risk      │ Low/Med Risk  │ High Risk [NONE]          │
 │ LOW             │ Negligible    │ Low Risk      │ Medium Risk [NONE]        │
 └─────────────────┴───────────────┴───────────────┴───────────────────────────┘
 ```
 
 ---
 
-## 2. Unresolved Defect Inventory
+## 2. Resolved Defect Inventory (Backend & Frontend)
 
-| Defect ID | Description | Severity | Priority | Resolution Status |
-|:---:|---|:---:|:---:|:---:|
-| **DEF-001** | Cross-test role permission state mutation in `TeamHierarchyIntegrationTest` | Critical | P0 | **RESOLVED** (Commit `a4bebeb` isolated test contexts via `@DirtiesContext` and automated rollback). |
-| **DEF-002** | Manager vertical privilege escalation on admin governance endpoints | High | P1 | **RESOLVED** (Commit `8f528be` enforced discrete permission checks in filter chain). |
-| **DEF-003** | macOS loopback TCP socket connection block during sandboxed E2E execution | Medium | P2 | **RESOLVED** (Identified as sandbox boundary; verified 100% passing unsandboxed and in GitHub Actions CI). |
-| **DEF-004** | Cold JVM JIT latency spike on initial Docker container HTTP request | Low | P3 | **RESOLVED** (Added automated warmup probes to `validate-docker-deployment.sh` and test benchmarks). |
+| Defect ID | Area | Description | Severity | Status |
+|:---:|---|---|:---:|:---:|
+| **DEF-001** | Backend Tests | Cross-test role permission state mutation in `TeamHierarchyIntegrationTest` | Critical (P0) | **RESOLVED** |
+| **DEF-002** | Backend Security | Manager vertical privilege escalation on admin governance endpoints | High (P1) | **RESOLVED** |
+| **DEF-003** | Mac Sandbox | Loopback TCP socket block during sandboxed E2E execution | Medium (P2) | **RESOLVED** |
+| **DEF-004** | Backend Runtime | Cold JVM JIT latency spike on initial container request | Low (P3) | **RESOLVED** |
+| **FE-001** | API Contract | Frontend profile (`PUT /api/employees/me`), leave cancel (`DELETE`), and auth error handling mismatches | High (P1) | **RESOLVED** |
+| **FE-002** | Auth Security | Access tokens moved strictly to in-memory JS RAM; single-flight 401 refresh lock prevents concurrent refresh race | High (P1) | **RESOLVED** |
+| **FE-003** | Employee Workflows | Cross-year leave span rejection, next-year balance fetch alignment, and weekend-only duration guard in `ApplyLeave` | Medium (P2) | **RESOLVED** |
+| **FE-004** | Dual Approval & RBAC | Manager/HR Stage 1 & Stage 2 sign-off lockouts, self-approval disablement, and cross-department employee visibility filtering | High (P1) | **RESOLVED** |
+| **FE-005** | Admin Governance | Replaced silent `size=200` employee cap with `fetchAllEmployeesDirectory()`, synced role modal lookup, unlocked `SECURITY_OFFICER` access | Medium (P2) | **RESOLVED** |
+| **FE-006** | Error & Double Submit | Standardized `parseApiError` timeout/5xx diagnostics and added `useRef` synchronous duplicate-submission guards | Medium (P2) | **RESOLVED** |
+| **FE-007** | UI & Accessibility | Added `:focus-visible` theme outlines, skip link, semantic `<h1>` headings, keyboard `ButtonBase` controls, `<TableContainer>` wrapping, and ARIA labels across all modals/buttons | Medium (P2) | **RESOLVED** |
+| **FE-008** | CI/CD & Production Env | Fixed `VITE_API_BASE_URL` empty/`/` handling in `resolveApiBaseUrl()` so production bundles omit `http://localhost:8080`, and added `verify:build` secret scanner | High (P1) | **RESOLVED** |
 | **TOTAL UNRESOLVED CRITICAL/HIGH DEFECTS** | — | — | — | **0 (ZERO)** |
 
 ---
 
-## 3. Managed Operational Known Issues Register
+## 3. Active Managed Known Issues & Operational Risks
 
-| Issue ID | Operational Area | Description | Probability | Impact | Residual Risk | Approved Mitigation Strategy |
+| Issue ID | Area | Description | Probability | Impact | Residual Risk | Mitigation / Verification Coverage |
 |:---:|---|---|:---:|:---:|:---:|---|
-| **KI-001** | **Container Lifecycle** | Single-container Docker Compose service recreation exhibits a brief 10–25s initialization window during restart. | Low | Low | Low | Utilize Blue/Green deployment or Kubernetes RollingUpdate with an upstream reverse proxy (Nginx/HAProxy) as documented in `DEPLOYMENT.md`. |
-| **KI-002** | **JVM Performance** | The first incoming HTTP request to an idle, cold container may exhibit a latency spike ($< 280\text{ ms}$) prior to JIT optimization. | Medium | Low | Low | The deployment automation script (`validate-docker-deployment.sh`) executes warmup requests on `/actuator/health` prior to cutting over user traffic. |
-| **KI-003** | **Local Development** | macOS iCloud Drive synchronization occasionally places duplicate conflict files (`* 2.class`) in `target/` during local IDE development. | Medium | Low | Low | Run `find target -name "* 2.*" -delete` prior to Maven compilation. CI/CD and Docker environments are completely isolated and immune. |
-| **KI-004** | **Database Locks** | Abrupt JVM termination during active Liquibase migrations can leave `DATABASECHANGELOGLOCK.locked = true`. | Low | Medium | Low | Automated unlock procedure documented in `TROUBLESHOOTING.md` and included in `validate-rollback-recovery.sh`. |
+| **KI-001** | **Container Lifecycle** | Single-container Compose recreation has a 10–25s startup window during restarts. | Low | Low | Low | Use rolling updates behind an upstream load balancer (`DEPLOYMENT_CICD_GUIDE.md` / `DEPLOYMENT.md`). |
+| **KI-002** | **JVM Warmup Latency** | First request after cold Spring Boot startup incurs JIT warmup (`< 280 ms`). | Medium | Low | Low | Readiness probe `/actuator/health` warmup precedes traffic cutover. |
+| **KI-003** | **iCloud Sync Conflicts** | macOS iCloud Drive sync can occasionally create duplicate `* 2.*` build artifacts in local workspaces. | Low | Low | Low | Clean stale artifacts before Maven/Vite builds; CI/Docker builds run cleanly from checked-out git trees. |
+| **KI-004** | **Liquibase Lock Recovery** | Abrupt JVM termination during schema migration can leave `DATABASECHANGELOGLOCK.locked = true`. | Low | Medium | Low | Recovery runbook and validation checks documented in `TROUBLESHOOTING.md`. |
+| **KI-005** | **Refresh Token Storage** | Refresh token is kept in tab-scoped `sessionStorage` (`lms_session_refresh_token`) to survive same-tab reloads because backend `/api/auth/login` & `/refresh` currently issue refresh tokens in JSON response bodies rather than `HttpOnly; Secure; SameSite` cookies (access tokens remain in JS RAM only). | Low | Medium | Medium/Low | CSP (`script-src 'self'`), strict input escaping, legacy `localStorage` scrubbing, single-use refresh rotation, and documented backend cookie migration path before contract change. |
+| **KI-006** | **Separate-Origin CORS & Google Fonts CSP** | `SecurityConfig.java` whitelists `localhost` / `127.0.0.1` origins, and `index.html` loads Google Fonts (`fonts.googleapis.com` / `fonts.gstatic.com`), whereas backend CSP specifies `font-src 'self'`. | Medium | Low | Low | Use the included Nginx reverse proxy (`frontend/nginx.conf` + `docker-compose.yml`) for zero-CORS same-origin deployment; for CDN/separate-origin hosting, allow the production HTTPS origin in `SecurityConfig.java` and self-host or whitelist font origins. |
+| **KI-007** | **Host Chrome DevTools & Local Docker Daemon** | On the macOS validation host, Chrome remote debugging (`DevToolsActivePort`) was disabled and Docker Desktop was stopped (`DOCKER_DAEMON_DOWN`), preventing live Chrome screenshots and local `docker compose up`. | High | Low | Low | All frontend UI/a11y behaviors verified via Vitest + RTL (`71/71`), Vite build + `verify:build`, `docker compose config` validation, and `74/74` live HTTP E2E checks against compiled `dist/` (`:4173`) -> Spring Boot (`:8080`). Full Docker Compose E2E runs in GitHub Actions (`docker-compose-e2e`). |
+| **KI-008** | **H2 vs PostgreSQL Dialect in Offline Run** | Default `./mvnw test` excludes `@Tag("postgres")` (`5` integration suites) and executes against H2 in-memory `test` profile (`1,240` tests, `1` skipped `DockerDeploymentHttpLoadStressTest`). | Low | Low | Low | GitHub Actions `build-and-test` runs against PostgreSQL 15 service container and `docker-compose-e2e` validates live PostgreSQL migrations & persistence; dedicated `@Tag("postgres")` suite (`57` tests) passed earlier against local PostgreSQL (`COMPLETE_TEST_EXECUTION_REPORT.md`). |
+| **KI-009** | **Vendor Bundle Chunk Size Warning** | Vite reports `dist/assets/vendor-*.js` (`582.04 kB`, gzip `184.95 kB`) above the `500 kB` chunk-size advisory threshold due to eager route & `@mui/material` / `@mui/icons-material` bundling. | High | Negligible | Low | Non-blocking performance enhancement: introduce `React.lazy()` route code-splitting in `AppRoutes.tsx` in a follow-up optimization pass. |
 
 ---
 
-## 4. Security Risk & Threat Attack Surface Assessment
+## 4. Release Readiness Sign-Off
 
-### 4.1 Threat Modeling & Mitigation Summary
-- **Threat: Credential Stuffing / Brute Force**:
-  - *Defense*: Account lockout after 5 consecutive failed attempts; `ClientIpResolver` prevents IP spoofing via forged `X-Forwarded-For` headers.
-- **Threat: Privilege Escalation**:
-  - *Defense*: Server-side security context enforcement. Roles and permissions evaluated dynamically per endpoint via `@PreAuthorize`.
-- **Threat: Data Infiltration via Insecure Direct Object References (IDOR)**:
-  - *Defense*: Self-service endpoints strictly operate on the authenticated principal. Managers can only query their direct/indirect reporting tree.
-- **Threat: Database Compromise via Public Network Exposure**:
-  - *Defense*: PostgreSQL container isolated on `lms-internal-net` (`internal: true`) with loopback host port binding (`127.0.0.1`).
-- **Threat: Data at Rest Exposure**:
-  - *Defense*: PII and sensitive fields encrypted with AES-256-GCM AEAD encryption.
-- **Threat: Supply Chain & Base Image Vulnerabilities**:
-  - *Defense*: Minimal Temurin 21 JRE Jammy runtime base with package manager cache purging. Regular automated vulnerability scans in GitHub Actions.
-
----
-
-## 5. Ongoing Operational Recommendations
-
-1. **Connection Pool Monitoring**: Configure alerts if HikariCP `threadsAwaitingConnection > 5` or active connections reach 80% of max pool size.
-2. **Key Rotation Schedule**: Rotate master AES-256 encryption keys annually using `app.security.encryption.previous-keys` and `CryptoService.rotateCiphertext()`.
-3. **Database Maintenance**: Schedule weekly `VACUUM ANALYZE` on PostgreSQL to preserve query planner index statistics.
-4. **Log Retention**: Forward audit logs from `audit_logs` and container stdout to an offsite centralized SIEM (Splunk, Datadog, or Elasticsearch) with 365-day retention.
-
----
-
-## 6. Risk Board Sign-Off
-
-- **Residual Operational Risk Level**: **LOW (Acceptable for Production)**
-- **Blockers to Go-Live**: **NONE**
-- **Sign-Off Lead**: Principal Risk & Compliance Officer  
-- **Verdict**: **ACCEPTED FOR PRODUCTION PROMOTION**
+- **Unresolved Blockers (`P0`/`P1`):** `0`
+- **Recommended Pre-Promotion Steps on Target Environment:** Run `docker compose up --build -d` (or push to `main` to execute GitHub Actions `frontend-tests`, `docker-build-and-security`, and `docker-compose-e2e`) and, if external interactive Chrome sign-off screenshots are required by governance, open Chrome with `--remote-debugging-port` enabled on `http://localhost:3000`.

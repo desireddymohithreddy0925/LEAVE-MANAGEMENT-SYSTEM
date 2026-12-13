@@ -1,53 +1,65 @@
 # Architecture and API Documentation
-## Leave Management System (LMS) — System Architecture & REST API Specification
+## Leave Management System (LMS) — Full-Stack System Architecture & REST API Specification
 
 **Document Classification:** System Architecture & API Blueprint  
 **Release Target:** v1.0.0-RELEASE  
-**Date:** November 21, 2026  
-**Auditor / Architecture Lead:** Antigravity Architecture Team  
-**Specification Standard:** OpenAPI 3.0 / Springdoc Swagger UI  
+**Updated Date:** December 13, 2026  
+**Auditor / Architecture Lead:** Full-Stack Engineering & Security Audit  
+**Specification Standard:** OpenAPI 3.0 / Springdoc Swagger UI (`http://localhost:8080/swagger-ui.html`)
 
 ---
 
 ## 1. High-Level System Architecture
 
-The Leave Management System is designed as a secure, stateless, containerized Spring Boot backend backed by a relational PostgreSQL database:
+The Leave Management System is a full-stack application combining a React 18 + TypeScript + Material UI v5 Single-Page Application (`frontend/`, 16 route views) with a stateless Spring Boot (`4.1.0`) REST API backend and PostgreSQL 15 persistence, unified behind an unprivileged Nginx reverse proxy container:
 
 ```
-                                [Client Ingress]
+                                [Client Browser]
                                        │
-                                       ▼ (TCP / HTTPS)
-       ┌───────────────────────────────────────────────────────────────┐
-       │                 Reverse Proxy / Ingress Gateway               │
-       │                   (Nginx / AWS ALB / Traefik)                 │
-       └───────────────────────────────┬───────────────────────────────┘
-                                       │ (X-Forwarded-For + Client IP)
-                                       ▼
+                                       ▼ (HTTPS / HTTP :3000)
 ┌─────────────────────────────────────────────────────────────────────────────┐
 │ lms-public-net                                                              │
 │   ┌───────────────────────────────────────────────────────────────────────┐ │
+│   │ lms-frontend (nginxinc/nginx-unprivileged:1.27-alpine, UID 101:8080)  │ │
+│   │                                                                       │ │
+│   │   • Serves compiled SPA static assets (frontend/dist/)                │ │
+│   │   • SPA history fallback (try_files $uri $uri/ /index.html)           │ │
+│   │   • Same-origin reverse proxy: /api/* & /actuator/health -> app:8080  │ │
+│   └───────────────────────────────────┬───────────────────────────────────┘ │
+│                                       │ (X-Forwarded-For, X-Forwarded-Proto)│
+│                                       ▼                                     │
+│   ┌───────────────────────────────────────────────────────────────────────┐ │
 │   │ lms-backend (Spring Boot 4.1.0 on Temurin 21 JRE, UID 10001:10001)    │ │
 │   │                                                                       │ │
-│   │   [ClientIpResolver] ──> [JwtAuthenticationFilter] ──> [Filter Chain] │ │
-│   │                                                                       │ │
-│   │   [IdempotencyService] ──> [GlobalExceptionHandler] ──> [Controllers]  │ │
-│   │                                                               │       │ │
-│   │   [CryptoService (AES-256-GCM)] <── [Domain Services] ────────┘       │ │
-│   │                                           │                           │ │
-│   │   [Liquibase Migrations]                  │ (HikariCP Pool)           │ │
-│   └───────────────────────────────────────────┼───────────────────────────┘ │
-└───────────────────────────────────────────────┼─────────────────────────────┘
-                                                │
-┌───────────────────────────────────────────────┼─────────────────────────────┐
-│ lms-internal-net (internal: true)             ▼                             │
+│   │   [ClientIpResolver] ──> [IdempotencyFilter] ──> [JwtAuthFilter]      │ │
+│   │                                                        │              │ │
+│   │   [GlobalExceptionHandler] <── [19 REST Controllers] <─┘              │ │
+│   │                                        │                              │ │
+│   │   [CryptoService (AES-256-GCM)] <── [Domain Services + Pessimistic]   │ │
+│   │   [Liquibase Migrations (23 files)]      │ (HikariCP Pool)            │ │
+│   └──────────────────────────────────────────┼────────────────────────────┘ │
+└──────────────────────────────────────────────┼──────────────────────────────┘
+                                               │
+┌──────────────────────────────────────────────┼──────────────────────────────┐
+│ lms-internal-net (internal: true)            ▼                              │
 │   ┌───────────────────────────────────────────────────────────────────────┐ │
-│   │ lms-postgres (PostgreSQL 15 Alpine, Port 5432)                        │ │
-│   │   - 20 Base Tables, 29 Changesets, 25 Foreign Keys                    │ │
-│   │   - Row-Level Pessimistic Locking (SELECT ... FOR UPDATE)             │ │
-│   │   - Mounted Volume: lms_postgres_data                                 │ │
+│   │ lms-postgres (PostgreSQL 15 Alpine, Port 5432, Loopback Isolated)     │ │
+│   │   - Row-Level Pessimistic Locking & @Version Optimistic Locking       │ │
+│   │   - Persistent Volume: lms_postgres_data                              │ │
 │   └───────────────────────────────────────────────────────────────────────┘ │
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
+
+### Frontend Application Architecture (`frontend/`)
+- **HTTP & Env Resolution ([client.ts](frontend/src/api/client.ts))**:
+  - `resolveApiBaseUrl()` resolves `VITE_API_BASE_URL` to `""` for same-origin proxy deployments (`/` or empty string in production) and `http://localhost:8080` for local cross-origin development.
+  - Attaches `Authorization: Bearer <accessToken>` on outgoing requests and coalesces simultaneous `401 Unauthorized` responses into a single-flight `POST /api/auth/refresh` rotation call before replaying queued callers.
+- **Session Storage Security ([AuthContext.tsx](frontend/src/context/AuthContext.tsx))**:
+  - Short-lived JWT `accessToken` is held strictly in JavaScript RAM (never written to `localStorage` or `sessionStorage`).
+  - Rotating `refreshToken` and user summary metadata use tab-scoped `sessionStorage` to rehydrate sessions across same-tab browser reloads; legacy `localStorage` auth keys are scrubbed at module load.
+- **UI & Access Controls ([AppRoutes.tsx](frontend/src/routes/AppRoutes.tsx), [Sidebar.tsx](frontend/src/components/layout/Sidebar.tsx))**:
+  - Role-based routing and navigation across `EMPLOYEE`, `MANAGER`, `HR`, `ADMIN`, and `SECURITY_OFFICER` roles (dual-approval sign-off workflows separate `MANAGER` Stage 1 from `HR` Stage 2).
+  - Global WCAG `:focus-visible` outlines, `#main-content` skip link, responsive temporary/permanent drawer navigation, `<TableContainer>` horizontal touch scrolling, and `aria-labelledby` / `aria-label` semantics.
 
 ---
 
@@ -56,175 +68,106 @@ The Leave Management System is designed as a secure, stateless, containerized Sp
 Every incoming HTTP request traverses a hardened security filter pipeline:
 
 1. **Client IP Resolution (`ClientIpResolver`)**:
-   - Parses `X-Forwarded-For` from right to left against `SECURITY_TRUSTED_PROXIES`. Discards spoofed headers if ingress connection is untrusted.
+   - Parses `X-Forwarded-For` from right to left against `SECURITY_TRUSTED_PROXIES`, discarding untrusted forwarded headers.
 2. **Idempotency Filter (`IdempotencyFilter`)**:
-   - For mutating requests (`POST`, `PUT`, `DELETE`), checks `Idempotency-Key` header. Returns cached response for duplicate requests; returns `409 Conflict` if an operation is currently in-flight.
+   - Honors `Idempotency-Key` on mutating requests (`ApplyLeave.tsx` generates a deterministic request key per submission), replaying cached responses with `Idempotency-Replayed: true` and rejecting mismatched payload retries with `409 Conflict`.
 3. **JWT Authentication (`JwtAuthenticationFilter`)**:
-   - Validates Bearer token authenticity, signature, and expiration. Confirms that `userDetails.isEnabled() == true`. Rejects disabled or revoked users immediately with `401 Unauthorized`.
-4. **Method Security (`@PreAuthorize`)**:
-   - Evaluates required permissions dynamically against database-persisted roles (`ROLE_ADMIN`, `ROLE_HR`, `ROLE_MANAGER`, `ROLE_EMPLOYEE`).
-5. **Business Scope Enforcement**:
-   - Managers restricted to direct/indirect subordinates. Employees restricted to self-service data.
+   - Validates HS256 Bearer tokens, confirms `active == true` and unlocked status, and rejects expired/revoked credentials with `401 Unauthorized`.
+4. **Method & Resource Security (`@PreAuthorize` + `SecurityAuthorizationService`)**:
+   - Evaluates dynamic role permissions (`ROLE_ADMIN`, `ROLE_HR`, `ROLE_MANAGER`, `ROLE_EMPLOYEE`, `ROLE_SECURITY_OFFICER`) plus hierarchical manager/self-service record ownership checks (`@securityService.canViewEmployee(...)`, `canApproveLeaveRequest(...)`, etc.).
 
 ---
 
-## 3. Database Entity Relationship (ER) Blueprint
+## 3. REST API Endpoint Reference (Verified Against Controllers)
 
-```
-                      ┌───────────────┐          ┌────────────────────┐
-                      │     roles     │          │    permissions     │
-                      ├───────────────┤          ├────────────────────┤
-                      │ PK id         │          │ PK id              │
-                      │    name       │          │    name UNIQUE     │
-                      └───────┬───────┘          └─────────┬──────────┘
-                              │                            │
-                              │                   ┌────────▼──────────┐
-                      ┌───────▼───────┐           │  role_permissions │
-                      │  user_roles   │           ├───────────────────┤
-                      ├───────────────┤           │ PK role_id        │
-                      │ PK user_id    │           │ PK permission_id  │
-                      │ PK role_id    │           └───────────────────┘
-                      └───────┬───────┘
-                              │
-                      ┌───────▼───────┐
-                      │     users     │
-                      ├───────────────┤
-                      │ PK id         │
-                      │ email UNIQUE  │
-                      │ password_hash │
-                      │ active        │
-                      │ created_at    │
-                      └───────┬───────┘
-                              │
-                              │ 1:1
-                              ▼
-                      ┌────────────────┐
-                      │   employees    │
-                      ├────────────────┤
-                      │ PK id          │
-                      │ FK user_id     │
-                      │ employee_code  │
-                      │ first_name     │
-                      │ last_name      │
-                      │ department_id  │
-                      │ manager_id     │
-                      │ status         │
-                      │ salary (ENC)   │
-                      └───────┬────────┘
-                              │
-              ┌───────────────┼────────────────┐
-              │               │                │
-              ▼               ▼                ▼
-     ┌──────────────┐  ┌───────────────┐  ┌──────────────┐
-     │ departments  │  │ leave_requests│  │leave_balances│
-     ├──────────────┤  ├───────────────┤  ├──────────────┤
-     │ PK id        │  │ PK id         │  │ PK id        │
-     │ name UNIQUE  │  │ employee_id   │  │ employee_id  │
-     │ manager_id   │  │ leave_type_id │  │ leave_type_id│
-     │ active       │  │ start_date    │  │ year         │
-     └──────────────┘  │ end_date      │  │ total_days   │
-                       │ days          │  │ used_days    │
-                       │ reason (ENC)  │  │ available    │
-                       │ status        │  └──────────────┘
-                       │ version       │
-                       └───────┬───────┘
-                               │
-                               ▼
-                      ┌─────────────────┐
-                      │   leave_types   │
-                      ├─────────────────┤
-                      │ PK id           │
-                      │ name UNIQUE     │
-                      │ description     │
-                      │ default_days    │
-                      │ active          │
-                      └─────────────────┘
-```
+All REST endpoints return standardized JSON payloads. Interactive OpenAPI documentation is served at **`http://localhost:8080/swagger-ui.html`** (`AuthController`, `EmployeeController`, `DepartmentController`, `ManagerController`, `LeaveTypeController`, `LeaveBalanceController`, `LeaveRequestController`, `RolePermissionController`, `UserController`, `SecurityEventController`, `AuditLogController`, `AuthorizationAuditController`, `LoginHistoryController`, `TransactionReviewController`, `SensitiveDataController`).
+
+### 3.1 Authentication & User Accounts (`/api/auth`, `/api/users`)
+| Method | Endpoint | Authority | Description |
+| :--- | :--- | :--- | :--- |
+| `POST` | `/api/auth/register` | Public | Register a new employee user account and return access + refresh JWTs. |
+| `POST` | `/api/auth/login` | Public | Authenticate email/password; enforces account lockout policy and returns JWT pair. |
+| `POST` | `/api/auth/refresh` | Public | Single-use rotating refresh token exchange (`401` on replay/revoked token). |
+| `POST` | `/api/auth/logout` | Public / Token Body | Invalidates supplied `refreshToken` and closes active session. |
+| `POST` | `/api/auth/change-password` | `isAuthenticated()` | Change password cleanly via auth endpoint and revoke refresh tokens. |
+| `GET` | `/api/auth/login-history` | `isAuthenticated()` | Paginated login attempts for currently authenticated user. |
+| `GET` | `/api/users` | `ADMIN` / `SECURITY_EVENT_MANAGE` / `USER_LOCK_MANAGE` | Paginated user list with optional `?locked=true\|false` filter. |
+| `PUT` | `/api/users/{id}/lock` | `ADMIN` / `SECURITY_EVENT_MANAGE` / `USER_LOCK_MANAGE` | Lock user account with optional security reason (`?reason=...`). |
+| `PUT` | `/api/users/{id}/unlock` | `ADMIN` / `SECURITY_EVENT_MANAGE` / `USER_LOCK_MANAGE` | Unlock user account and clear failed-attempt counters. |
+
+### 3.2 Employees, Profiles & Managers (`/api/employees`, `/api/managers`)
+| Method | Endpoint | Authority | Description |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/employees` | `EMPLOYEE_VIEW` | Paginated employee directory with optional `?search=` filter. |
+| `POST` | `/api/employees` | `EMPLOYEE_CREATE` | Provision a new employee and assign initial department. |
+| `GET` | `/api/employees/{id}` | Scoped (`EMPLOYEE_VIEW` / manager / self) | Inspect specific employee record. |
+| `PUT` | `/api/employees/{id}` | `EMPLOYEE_UPDATE` | Update full administrative employee profile/salary/department. |
+| `PATCH` | `/api/employees/{id}/status` | `EMPLOYEE_UPDATE` | Toggle employee status (`?status=ACTIVE\|INACTIVE`). |
+| `PUT` | `/api/employees/{id}/department` | `EMPLOYEE_UPDATE` | Transfer employee department (`?departmentId=...`). |
+| `PATCH` | `/api/employees/{id}/manager` | `EMPLOYEE_UPDATE` | Assign reporting manager (`?managerId=...`, cycle-checked). |
+| `PATCH` | `/api/employees/{id}/role` | `ROLE_PERMISSION_MANAGE` | Change employee role (`?roleName=ADMIN\|HR\|MANAGER\|EMPLOYEE\|SECURITY_OFFICER`). |
+| `DELETE` | `/api/employees/{id}` | `EMPLOYEE_DEACTIVATE` | Delete employee record (blocked cleanly when referenced by history). |
+| `GET` | `/api/employees/me` | `isAuthenticated()` | Retrieve authenticated user's employee profile (`404` tolerated for non-employee system accounts). |
+| `PUT` | `/api/employees/me/profile` | `isAuthenticated()` | Update permitted self-service fields (`firstName`, `lastName`, `phone`). |
+| `PUT` | `/api/employees/me/password` | `isAuthenticated()` | Canonical password update endpoint used by `Profile.tsx` (also `POST /api/employees/me/change-password`). |
+| `GET` | `/api/employees/me/hierarchy` | `isAuthenticated()` | Retrieve self reporting chain upward and direct reports downward. |
+| `GET` | `/api/employees/{id}/hierarchy` | `@securityService.canViewEmployee` | Retrieve employee reporting hierarchy chain (manager/department scoped). |
+| `GET` | `/api/managers/me/team` | `LEAVE_VIEW_TEAM` | Direct/scoped team members reporting to authenticated manager. |
+| `GET` | `/api/managers/me/team-hierarchy` | `LEAVE_VIEW_TEAM` | Full hierarchical team reporting tree for authenticated manager (alias: `/me/hierarchy`). |
+| `GET` | `/api/managers/me/leave-requests` | `LEAVE_VIEW_TEAM` | Paginated team leave requests scoped to authenticated manager. |
+| `GET` | `/api/managers/{id}/team` | `@securityService.canViewManagerTeam` | Direct team members of manager ID (strictly manager-isolated). |
+
+### 3.3 Departments, Leave Types, Leave Balances & Leave Requests
+| Method | Endpoint | Authority | Description |
+| :--- | :--- | :--- | :--- |
+| `GET` / `POST` | `/api/departments` | `DEPARTMENT_VIEW` / `DEPARTMENT_MANAGE` | List or create organizational departments. |
+| `GET` / `PUT` / `DELETE` | `/api/departments/{id}` | `DEPARTMENT_VIEW` / `DEPARTMENT_MANAGE` | Inspect, update, or remove empty departments. |
+| `GET` | `/api/departments/{id}/employees` | `DEPARTMENT_VIEW` | List employees assigned to department ID. |
+| `PATCH` | `/api/departments/{id}/manager` | `DEPARTMENT_MANAGE` | Assign or clear department head (`?managerId=...`). |
+| `GET` | `/api/departments/hierarchy` | `DEPARTMENT_VIEW` | Organizational tree across all departments (per-dept: `GET /api/departments/{id}/hierarchy`). |
+| `GET` | `/api/leave-types` | `isAuthenticated()` | List configured leave categories (`?active=true` supported). |
+| `POST` / `PUT` / `DELETE` | `/api/leave-types` & `/{id}` | `LEAVE_TYPE_MANAGE` | Create, update, or delete unused leave categories; toggle via `PUT /api/leave-types/{id}/activate\|deactivate`. |
+| `GET` | `/api/leave-balances/me` | `isAuthenticated()` | Current user's leave quotas (supports `?year=YYYY`). |
+| `GET` / `POST` / `PUT` / `DELETE` | `/api/leave-balances` & `/{id}` | `LEAVE_BALANCE_MANAGE` | Organization balance administration (per-employee: `GET /api/leave-balances/employee/{id}`). |
+| `POST` | `/api/leave-balances/employee/{id}/initialize` | `LEAVE_BALANCE_MANAGE` | Initialize annual quotas for all active leave types (`?year=YYYY`). |
+| `POST` | `/api/leave-requests` | `LEAVE_CREATE` | Submit leave application (validates dates, working days, balance, overlap, optional `requiresDualApproval`, `Idempotency-Key`). |
+| `GET` | `/api/leave-requests/check-overlap` | `isAuthenticated()` | Pre-submission overlap verification (`?startDate=...&endDate=...`) returning `{ overlapping, message, conflictingRequests }`. |
+| `GET` | `/api/leave-requests/me` | `isAuthenticated()` | Paginated leave history for signed-in employee (`?page=&size=&status=`). |
+| `GET` | `/api/leave-requests` | `LEAVE_VIEW_ALL` | Organization-wide leave request queue for HR / Admin. |
+| `GET` | `/api/leave-requests/{id}` & `/employee/{employeeId}` | `@securityService.canViewLeaveRequest\|canViewEmployee` | Single leave request details & audit signoffs (`GET /api/leave-requests/{id}/signoffs`). |
+| `PUT` | `/api/leave-requests/{id}/approve` | `@securityService.canApproveLeaveRequest` | Approve single-stage (`APPROVED`) or dual-approval Stage 1/2 (`PARTIALLY_APPROVED` -> `APPROVED`; `PATCH`/`POST` also mapped). |
+| `PUT` | `/api/leave-requests/{id}/reject` | `@securityService.canRejectLeaveRequest` | Reject request with mandatory non-empty `reason` (`PATCH`/`POST` also mapped). |
+| `PUT` | `/api/leave-requests/{id}/cancel` | `@securityService.canCancelLeaveRequest` | Cancel request and restore deducted balance when previously approved (`PATCH`/`POST` also mapped). |
+
+### 3.4 Roles, Permissions, Security Telemetry & Governance Audits
+| Method | Endpoint | Authority | Description |
+| :--- | :--- | :--- | :--- |
+| `GET` / `PUT` | `/api/roles`, `/api/permissions`, `/api/roles/{roleId}/permissions` | Role / permission admin authorities | Manage dynamic RBAC role-permission mappings. |
+| `GET` | `/api/security-events`, `/summary`, `/{id}` | `ROLE_ADMIN` / `ADMIN_VIEW` / `AUDIT_LOG_VIEW` / `ROLE_HR` / `SECURITY_EVENT_MANAGE` | Query security incident summaries and threat telemetry. |
+| `POST` / `PATCH` | `/api/security-events/{id}/investigate\|resolve\|false-positive\|status` | `ROLE_ADMIN` / `SECURITY_EVENT_MANAGE` | Triage and mitigate security incidents. |
+| `GET` | `/api/audit-logs`, `/authorization`, `/security-events` | Governance audit authorities | Query entity audit trails, authorization decisions, and transaction reviews (`/api/transaction-reviews`). |
+| `GET` | `/api/login-history` | Security / Audit view authorities | Inspect organization-wide login attempt telemetry. |
+| `GET` | `/actuator/health` | Public (Sanitized) | Returns `{"status":"UP"}` without exposing internal infrastructure details under `prod` profile. |
 
 ---
 
-## 4. REST API Endpoint Reference
+## 4. Centralized Error Response Model
 
-All REST endpoints return standardized JSON payloads with ISO-8601 timestamps. Interactive OpenAPI documentation is accessible at **`http://localhost:8080/swagger-ui.html`**.
-
-### 4.1 Authentication & Profile (`/api/auth`, `/api/employees`)
-| Method | Endpoint | Authority | Description |
-|---|---|---|---|
-| `POST` | `/api/auth/register` | Public | Register new employee account. |
-| `POST` | `/api/auth/login` | Public | Authenticate with email/password; returns JWT access + refresh tokens. |
-| `POST` | `/api/auth/refresh` | Public | Exchange refresh token for fresh access token. |
-| `POST` | `/api/auth/logout` | Authenticated | Revoke refresh token and terminate active session. |
-| `POST` | `/api/auth/change-password` | Authenticated | Change account password; automatically revokes all active refresh tokens. |
-| `GET` | `/api/employees/me` | Authenticated | Self-service endpoint to view current user's employee profile. |
-| `PUT` | `/api/employees/me` | Authenticated | Update self-service fields (`firstName`, `lastName`, `phone`). |
-| `GET` | `/api/employees` | `EMPLOYEE_READ` | Paginated listing of employees (scoped by role/department). |
-| `GET` | `/api/employees/{id}` | `EMPLOYEE_READ` | Retrieve specific employee by ID (scoped). |
-| `PUT` | `/api/employees/{id}/unlock` | `ADMIN` / `HR` | Unlock account following failed-attempt lockout. |
-
-### 4.2 Department Governance (`/api/departments`)
-| Method | Endpoint | Authority | Description |
-|---|---|---|---|
-| `POST` | `/api/departments` | `DEPARTMENT_MANAGE` | Create new department with designated manager. |
-| `GET` | `/api/departments` | `DEPARTMENT_READ` | List all departments. |
-| `GET` | `/api/departments/{id}` | `DEPARTMENT_READ` | Get department details. |
-| `GET` | `/api/departments/{id}/hierarchy` | `DEPARTMENT_READ` | Get tree hierarchy of department, managers, and subordinates. |
-| `PUT` | `/api/departments/{id}` | `DEPARTMENT_MANAGE` | Update department name or manager assignment. |
-| `DELETE` | `/api/departments/{id}` | `DEPARTMENT_MANAGE` | Deactivate/remove department (cycle-protected). |
-
-### 4.3 Leave Types (`/api/leave-types`)
-| Method | Endpoint | Authority | Description |
-|---|---|---|---|
-| `POST` | `/api/leave-types` | `LEAVE_TYPE_MANAGE` | Define leave category (`ANNUAL`, `SICK`, `MATERNITY`, etc.). |
-| `GET` | `/api/leave-types` | Authenticated | List all leave types (supports `?active=true` filter). |
-| `PUT` | `/api/leave-types/{id}` | `LEAVE_TYPE_MANAGE` | Update leave type parameters and default quota. |
-| `DELETE`| `/api/leave-types/{id}` | `LEAVE_TYPE_MANAGE` | Deactivate leave type (FK-protected from deletion if active). |
-
-### 4.4 Leave Balances (`/api/leave-balances`)
-| Method | Endpoint | Authority | Description |
-|---|---|---|---|
-| `GET` | `/api/leave-balances/me` | Authenticated | Self-service: View current employee's balances for current year. |
-| `GET` | `/api/leave-balances` | `LEAVE_BALANCE_READ` | Query balances by employee ID and year (`?year=YYYY`). |
-| `POST` | `/api/leave-balances` | `LEAVE_BALANCE_MANAGE`| Create balance allocation for an employee. |
-| `POST` | `/api/leave-balances/employee/{id}/initialize` | `LEAVE_BALANCE_MANAGE` | Initialize balances for all active leave types for given employee. |
-| `PUT` | `/api/leave-balances/{id}` | `LEAVE_BALANCE_MANAGE`| Adjust quota (`used + available <= total`). |
-
-### 4.5 Leave Requests Workflow (`/api/leave-requests`)
-| Method | Endpoint | Authority | Description |
-|---|---|---|---|
-| `POST` | `/api/leave-requests` | `LEAVE_APPLY` | Submit leave application. Excludes weekends, checks balance, prevents overlap. |
-| `GET` | `/api/leave-requests/me` | Authenticated | List leave requests submitted by current user. |
-| `GET` | `/api/leave-requests/team` | `LEAVE_APPROVE` | List team leave requests awaiting manager approval. |
-| `PUT` | `/api/leave-requests/{id}/approve` | `LEAVE_APPROVE` | Approve leave. Decrements available balance, increments used balance. |
-| `PUT` | `/api/leave-requests/{id}/reject` | `LEAVE_REJECT` | Reject leave with mandatory rejection reason. |
-| `PUT` | `/api/leave-requests/{id}/cancel` | `LEAVE_CANCEL` | Cancel pending or approved leave. Restores deducted balance. |
-
-### 4.6 System Diagnostics & Health (`/api/audit`, `/actuator`)
-| Method | Endpoint | Authority | Description |
-|---|---|---|---|
-| `GET` | `/api/audit/logs` | `AUDIT_VIEW` | Paginated query of business entity audit logs. |
-| `GET` | `/api/audit/performance/query-diagnostics` | `ADMIN` / `SYSTEM_AUDIT` | Query execution time and N+1 prevention metrics. |
-| `GET` | `/api/audit/performance/system-summary` | `ADMIN` / `SYSTEM_AUDIT` | JVM heap, CPU load, and HikariCP pool diagnostics. |
-| `GET` | `/actuator/health` | Public (Sanitized) | Health check probe returning `{"status":"UP"}`. |
-
----
-
-## 5. Centralized Error Response Model
-
-All API errors return a standardized JSON structure matching `ErrorResponseDTO`:
+All API errors return standardized JSON payloads matching `ErrorResponseDTO` and are normalized client-side via `parseApiError()` in [organizationUtils.ts](frontend/src/utils/organizationUtils.ts):
 
 ```json
 {
-  "timestamp": "2026-11-21T22:15:30.123Z",
+  "timestamp": "2026-12-13T15:50:12.123Z",
   "status": 403,
   "error": "Forbidden",
   "message": "Access denied: insufficient permission or unauthorized data scope",
-  "path": "/api/departments/1/hierarchy"
+  "path": "/api/employees/10"
 }
 ```
 
-Common status codes:
-- **`400 Bad Request`**: Malformed payload, failed bean validation, or negative balance math.
-- **`401 Unauthorized`**: Missing, invalid, or expired JWT, or deactivated user account.
-- **`403 Forbidden`**: Insufficient RBAC permission or attempt to access cross-department data.
-- **`404 Not Found`**: Entity does not exist.
-- **`409 Conflict`**: Concurrent idempotent request in-flight or overlapping leave dates.
+Status semantics validated across frontend and backend:
+- **`400 Bad Request`**: Bean validation errors (`errors` field map), blank rejection reason, duplicate stage approval, invalid balance math.
+- **`401 Unauthorized`**: Expired/invalid JWT, revoked refresh token, locked account, unauthenticated probe.
+- **`403 Forbidden`**: Role missing permission or cross-department / cross-employee data isolation boundary violation.
+- **`404 Not Found`**: Missing entity record (including expected `404` on `/api/employees/me` for non-employee `SECURITY_OFFICER` system accounts).
+- **`409 Conflict`**: Overlapping leave dates, non-empty department delete, duplicate email/balance, or idempotency payload mismatch.
