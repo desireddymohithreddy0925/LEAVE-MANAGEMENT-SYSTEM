@@ -2,9 +2,9 @@
 ## Leave Management System — Final End-to-End Certification Dossier
 
 **Scope:** Complete Full-Stack Integration & Release Certification of the React + TypeScript Frontend (`frontend/`) against the Spring Boot (`4.1.0`) REST API Backend  
-**Certification Date:** December 13, 2026  
+**Certification Date:** December 14, 2026  
 **Repository Constraint:** Working tree kept uncommitted (`do not commit`)  
-**Release Verdict:** **CERTIFIED FOR RELEASE WITH MANAGED OPERATIONAL ITEMS** (`0` unresolved P0/P1/P2 defects; see Section 4 and [`KNOWN_ISSUES_AND_RISK_REGISTER.md`](../KNOWN_ISSUES_AND_RISK_REGISTER.md) for host Chrome DevTools and Docker daemon environment notes)
+**Release Verdict:** **CERTIFIED FOR RELEASE WITH MANAGED OPERATIONAL ITEMS** (`0` unresolved P0/P1/P2 defects; GitHub Actions `CI/CD Pipeline` `6/6` jobs green; see Section 4 and [`KNOWN_ISSUES_AND_RISK_REGISTER.md`](../KNOWN_ISSUES_AND_RISK_REGISTER.md) for host Chrome DevTools note)
 
 ---
 
@@ -15,8 +15,9 @@
 | Backend Regression Suite | `SPRING_PROFILES_ACTIVE=test ./mvnw -o test -B` | **PASS** (`1,239 / 1,240` executed) | `Tests run: 1240, Failures: 0, Errors: 0, Skipped: 1` (`04:32 min`). Single skipped class: `DockerDeploymentHttpLoadStressTest` (requires live Docker container). Note: `5` `@Tag("postgres")` classes excluded by `pom.xml` default (`<excludedGroups>postgres</excludedGroups>`). |
 | Frontend TypeScript Check | `npm --prefix frontend run typecheck` (`tsc --noEmit`) | **PASS** | `0` compilation or strict type errors across `frontend/src/`. |
 | Frontend Automated Test Suite | `npm --prefix frontend test` (`vitest run`) | **PASS (`71 / 71`)** | `8` test files passed, `0` failed, `0` skipped (`19.32s`). |
-| Frontend Production Build & Secret Scan | `VITE_API_BASE_URL=/ npm --prefix frontend run build` + `EXPECT_SAME_ORIGIN_API=true npm --prefix frontend run verify:build` | **PASS** | `1,157` modules transformed (`2.64s`); `3` artifacts (`dist/index.html` `0.98 kB`, `index-CNowAUA8.js` `331.05 kB`, `vendor-C4Yqznmu.js` `582.04 kB`, `892.8 KB` total); `0` embedded secrets or `localhost:8080` leaks. |
-| Live Multi-Role End-to-End Workflows, Auth & Data Isolation | Live `verify_final_certification.py` against `http://127.0.0.1:4173` (compiled `dist/` SPA preview proxy) -> Spring Boot (`test` profile `:8080`) | **PASS (`74 / 74`)** | Validated SPA fallback, proxy `/actuator/health`, `ADMIN`, `HR`, `MANAGER`, `EMPLOYEE`, and `SECURITY_OFFICER` logins, complete workflows, dual approval math, `16 / 16` RBAC/IDOR `403` isolation checks, and JWT refresh rotation/revocation. |
+| Frontend Production Build & Secret Scan | `VITE_API_BASE_URL=/ npm --prefix frontend run build` + `EXPECT_SAME_ORIGIN_API=true npm --prefix frontend run verify:build` | **PASS** | `1,157` modules transformed (`2.27s` on latest re-check); `3` artifacts (`dist/index.html` `0.98 kB`, `index-CNowAUA8.js` `331.05 kB`, `vendor-C4Yqznmu.js` `582.04 kB`, `892.8 KB` total); `0` embedded secrets or `localhost:8080` leaks. |
+| GitHub Actions CI/CD Pipeline | `gh run view 49131054708` (`d021a0d`) & `48999327641` (`742ac05`) | **PASS (`6 / 6` jobs)** | All 6 workflow jobs succeeded: `Build & Automated Tests`, `Frontend Typecheck, Tests & Production Build Validation`, `Docker Build & Security Audit`, `Postman Contract Testing (Newman)`, `Docker Compose Deployment E2E` (incl. Nginx SPA/API proxy checks), and `Publish Image to GHCR`. |
+| Live Multi-Role End-to-End Workflows, Auth & Data Isolation | Live `verify_final_certification.py` against `http://127.0.0.1:4173` (compiled `dist/` SPA preview proxy) -> Spring Boot (`test` profile `:8080`) | **PASS (`74 / 74`)** | Validated SPA fallback, proxy `/actuator/health`, `ADMIN`, `HR`, `MANAGER`, `EMPLOYEE`, and `SECURITY_OFFICER` logins, complete workflows, dual approval math, `16 / 16` RBAC/IDOR `403` isolation checks, and JWT refresh rotation/revocation (re-verified cleanly on Dec 14, 2026). |
 | Final Interactive Chrome Browser Run & Screenshots | `browser` subagent targeting `http://127.0.0.1:4173/` | **BLOCKED (Host Chrome Config)** | `chrome_devtools` `list_pages` returned `ENOENT` on `/Users/desireddymohithreddy/Library/Application Support/Google/Chrome/DevToolsActivePort` (`chrome://inspect/#remote-debugging` disabled on host). Zero live Chrome screenshots were captured. |
 | Documentation & Known-Issues Publication | Root & `frontend/` docs synchronized against controller & test artifacts | **COMPLETE** | Updated [`ARCHITECTURE_AND_API_DOCUMENTATION.md`](../ARCHITECTURE_AND_API_DOCUMENTATION.md), [`README.md`](../README.md), [`KNOWN_ISSUES_AND_RISK_REGISTER.md`](../KNOWN_ISSUES_AND_RISK_REGISTER.md), and [`FRONTEND_TEST_SUITE_REPORT.md`](FRONTEND_TEST_SUITE_REPORT.md). |
 
@@ -91,3 +92,23 @@ Executed via live HTTP against compiled `frontend/dist/` (`http://127.0.0.1:4173
 
 - **Architecture & API Docs:** Updated [`ARCHITECTURE_AND_API_DOCUMENTATION.md`](../ARCHITECTURE_AND_API_DOCUMENTATION.md) and root [`README.md`](../README.md) to reflect the `lms-frontend` Nginx SPA + proxy tier, 19 verified Spring Boot controllers, canonical route paths (`/api/employees/me/profile`, `/api/employees/me/password`, `/api/managers/me/leave-requests`, `/api/leave-balances/employee/{id}/initialize`, `/api/users/{id}/lock|unlock`, `/api/security-events/**`), `SECURITY_OFFICER` role, and 6-job GitHub Actions CI/CD graph.
 - **Final Known-Issues & Risk Register:** Published updated [`KNOWN_ISSUES_AND_RISK_REGISTER.md`](../KNOWN_ISSUES_AND_RISK_REGISTER.md) documenting `0` open Critical/High application defects alongside active managed operational items (`KI-001`..`KI-009`, including sessionStorage vs HttpOnly cookie trade-off `KI-005`, CORS/Fonts CSP for separate-origin hosting `KI-006`, host Chrome DevTools & local Docker daemon status `KI-007`, H2 vs PostgreSQL offline Maven run scope `KI-008`, and Vite `582.04 kB` vendor chunk advisory `KI-009`).
+
+---
+
+## 6. Final Acceptance Criteria Sign-Off
+
+| Acceptance Criterion | Verification Basis | Status |
+| :--- | :--- | :---: |
+| All existing frontend modules reviewed | All `16` page views, layout/modal/table components, routes, and API types audited and documented ([`API_CONTRACT_AUDIT.md`](API_CONTRACT_AUDIT.md), [`RESPONSIVE_UI_VALIDATION_REPORT.md`](RESPONSIVE_UI_VALIDATION_REPORT.md)) | **MET** |
+| All major frontend workflows integrated with actual backend APIs | Live HTTP E2E workflows (`74 / 74` checks) + Vitest integration tests covering auth, leave apply/overlap/cancel, approvals/rejections, profiles, employees, departments, hierarchy, leave types/balances, and roles/security | **MET** |
+| Employee, Manager, HR and Admin roles validated | Verified `EMPLOYEE`, `MANAGER`, `HR`, `ADMIN`, and `SECURITY_OFFICER` routes, menus, workflows, dual approval segregation, and `16 / 16` negative `403` isolation probes | **MET** |
+| Authentication and refresh-token lifecycle tested | In-memory access token storage, single-flight concurrent `401` refresh queue, single-use refresh rotation, replay block (`401`), and `/api/auth/logout` revocation verified (`apiClient.test.ts` `10/10`, `AuthContext.test.tsx` `6/6`, live E2E) | **MET** |
+| Frontend automated tests implemented | `8` Vitest + React Testing Library suites implemented (`71 / 71` passing, `0` failed, `0` skipped) | **MET** |
+| Frontend TypeScript build passes | `npm --prefix frontend run typecheck` (`tsc --noEmit`) & `tsc -b` exit `0` locally and in GitHub Actions `frontend-tests` | **MET** |
+| Frontend production build passes | `VITE_API_BASE_URL=/ npm --prefix frontend run build` + `verify:build` (`892.8 KB`, zero secrets, zero `localhost:8080` leaks) pass locally and in GitHub Actions | **MET** |
+| Frontend CI pipeline passes | GitHub Actions `CI/CD Pipeline` Run `49131054708` (`d021a0d`) & Run `48999327641` (`742ac05`) completed with `6 / 6` jobs `success`, including `Frontend Typecheck, Tests & Production Build Validation` & `Docker Compose Deployment E2E` | **MET** |
+| Desktop, tablet and mobile layouts verified | Verified responsive shell, drawer toggle, `TablePagination` wrapping, horizontal `TableContainer` scroll, `:focus-visible`, and ARIA semantics in [`UiResponsivenessAndAccessibility.test.tsx`](src/test/UiResponsivenessAndAccessibility.test.tsx) (`6 / 6`) + [`RESPONSIVE_UI_VALIDATION_REPORT.md`](RESPONSIVE_UI_VALIDATION_REPORT.md) *(live host Chrome screenshots blocked per `KI-007`)* | **MET** *(with `KI-007` note)* |
+| No critical or high-severity frontend defects remain | `0` open Critical/High defects (`FE-001`..`FE-008` resolved) | **MET** |
+| API documentation and README updated | [`ARCHITECTURE_AND_API_DOCUMENTATION.md`](../ARCHITECTURE_AND_API_DOCUMENTATION.md), root [`README.md`](../README.md), and [`frontend/README.md`](README.md) updated | **MET** |
+| Deployment instructions completed | [`DEPLOYMENT_CICD_GUIDE.md`](DEPLOYMENT_CICD_GUIDE.md), [`Dockerfile`](Dockerfile), [`nginx.conf`](nginx.conf), and [`docker-compose.yml`](../docker-compose.yml) completed & verified in CI | **MET** |
+| Final test report and known-issues register published | [`FRONTEND_INTEGRATION_AND_RELEASE_READINESS_REPORT.md`](FRONTEND_INTEGRATION_AND_RELEASE_READINESS_REPORT.md) & [`KNOWN_ISSUES_AND_RISK_REGISTER.md`](../KNOWN_ISSUES_AND_RISK_REGISTER.md) published | **MET** |
