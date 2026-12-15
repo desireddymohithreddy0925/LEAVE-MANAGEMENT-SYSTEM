@@ -1,32 +1,39 @@
 # Frontend Architecture & Spring Boot API Contract Audit Report
 
-**Audit Scope**: Every frontend page (`16`), reusable component (`19`), core plumbing module (`11`), environment configuration (`dev` and `prod`), and all `19` Spring Boot `@RestController`s (`124` backend endpoint handler methods).  
-**Related Documentation**: [frontend/README.md](./README.md) (updated in this audit to reflect actual endpoints, routes, modules, theme, auth flow, and environment constraints).  
-**Workspace Constraint**: Read-only code audit + documentation update only (application `.tsx`/`.java` source defects cataloged below without modifying code).
+**Original Pre-Remediation Audit Date**: December 3, 2026  
+**Phase 14 Day 1 Reconciliation Date**: December 15, 2026 (`HEAD` `cd25edc`)  
+**Audit Scope**: Every frontend page (`16`), reusable component (`19`), core plumbing module (`11`), Vitest suite/helper (`10` files added post-Dec-3 -> **`56` total files under `frontend/src/`**), environment configuration (`dev` and `prod`), and all `19` Spring Boot `@RestController`s (`124` backend endpoint handler methods).  
+**Related Documentation**: [frontend/README.md](./README.md), [FRONTEND_TEST_SUITE_REPORT.md](./FRONTEND_TEST_SUITE_REPORT.md), [DEPLOYMENT_CICD_GUIDE.md](./DEPLOYMENT_CICD_GUIDE.md), [KNOWN_ISSUES_AND_RISK_REGISTER.md](../KNOWN_ISSUES_AND_RISK_REGISTER.md).  
+**Reconciliation Basis**: Verified directly against `frontend/src/**`, backend controllers/services, local Vitest (`71/71`) & production build checks, and GitHub Actions CI Run [`49326724802`](https://github.com/desireddymohithreddy0925/LEAVE-MANAGEMENT-SYSTEM/actions/runs/49326724802).
+
+> **Phase 14 Day 1 Reconciliation Notice (December 15, 2026):**  
+> This document originally recorded the **December 3, 2026 read-only baseline** prior to frontend remediation, automated Vitest test creation, and Docker Nginx CI/CD integration. Both the historical Dec 3 baseline figures and the **reconciled current state** are preserved below so release claims link to verifiable code, test logs, and CI runs, including `3` Open High **backend** defects surfaced during E2E testing (`BE-BUG-001`, `BE-SEC-001`, `BE-SEC-002`).
 
 ---
 
-## 1. Executive Summary
+## 1. Executive Summary (Baseline vs Reconciled Current State)
 
-| Metric | Audited Count | Status / Notes |
-| --- | ---: | --- |
-| Frontend Source Files Audited (`frontend/src/`) | 46 | 16 pages, 19 components, 11 core/context/route/type/theme modules |
-| Frontend Automated Unit/Integration Test Files | 0 | `frontend/package.json` contains only `dev`, `build` (`tsc -b && vite build`), and `preview` |
-| Backend `@RestController`s Inspected | 19 | `124` controller handler methods total |
-| Backend Endpoints Integrated in Frontend | 63 | Mapped across 12 controllers |
-| Backend Endpoints Unintegrated in Frontend | 61 | Includes 34 methods across 7 entire unintegrated controllers + 27 partial gaps on integrated controllers |
-| Code / RBAC / Environment Defects Logged | 16 | Plus 6 TypeScript DTO contract mismatches/omissions (Section 5) and outdated `frontend/README.md` docs (corrected) |
+| Metric | Dec 3 Baseline | Dec 15 Reconciled | Current Status / Evidence |
+| --- | ---: | ---: | --- |
+| Frontend Production Files Audited (`frontend/src/`) | 46 | 46 | `16` pages, `19` components, `11` core modules (`+10` test/helper files under `frontend/src/test/` = **`56` total files**) |
+| Frontend Automated Test Suites (`vitest`) | 0 | **8 suites (`71 / 71`)** | Verified cleanly in `npm --prefix frontend test` & CI job [`151784488750`](https://github.com/desireddymohithreddy0925/LEAVE-MANAGEMENT-SYSTEM/actions/runs/49326724802/job/151784488750) ([`FRONTEND_TEST_SUITE_REPORT.md`](./FRONTEND_TEST_SUITE_REPORT.md)) |
+| Backend `@RestController`s / Handler Methods | 19 / 124 | 19 / 124 | Re-verified against Spring Boot backend controllers |
+| Backend Endpoints Integrated in Frontend | 63 | **66** | Added `GET /api/employees/{id}`, `GET /api/departments/{id}/hierarchy`, `POST /api/security-events/{id}/false-positive` |
+| Backend Endpoints Unintegrated in Frontend | 61 | **58** | `24` partial gaps on integrated controllers (Section 4.1) + `34` methods across `7` ops/audit/compliance controllers (Section 4.2) |
+| Frontend Audit Defects (`ENV`/`RBAC`/`FUNC`/`AUTH`/`CODE`) | 16 Open | **0 Open High FE** | `14` Resolved, `2` Mitigated / Partial (`ENV-03` font origins behind proxy vs separate CDN, `FUNC-02` `size=100` status fetch cap on `LeaveApprovals.tsx`) |
+| Open Backend Defects Surfaced During Contract E2E | — | **3 High (`OPEN`)** | `BE-BUG-001` (`DELETE /api/employees/{id}` cascade), `BE-SEC-001` (`ChangeMe123!` plaintext init), `BE-SEC-002` (Jackson 2 `@SensitiveData` ignored under Jackson 3 HTTP); queued for Phase 14 hardening ([`KNOWN_ISSUES_AND_RISK_REGISTER.md`](../KNOWN_ISSUES_AND_RISK_REGISTER.md)) |
 
-### Top Risks Requiring Remediation Before Production Release
-1. **Production Deployment & CORS Gap (Critical)**: `SecurityConfig.corsConfigurationSource()` hardcodes `http(s)://localhost:[*]` and `http(s)://127.0.0.1:[*]` with no env-driven `ALLOWED_ORIGINS`; `Dockerfile` and `docker-compose.yml` do not package or proxy `frontend/dist`; and `SecurityConfig.java` enforces `font-src 'self'` while `frontend/index.html` loads Google Fonts from `fonts.googleapis.com` / `fonts.gstatic.com`.
-2. **RBAC Mismatch Between Liquibase Permissions and Frontend Guards (High)**:
-   - `SECURITY_OFFICER` is a real backend role seeded in Liquibase migrations (`021` & `022`) with `ADMIN_VIEW`, `AUDIT_LOG_VIEW`, `SECURITY_EVENT_MANAGE`, and `USER_LOCK_MANAGE`, and `EmployeeDetailModal.tsx` allows assigning `SECURITY_OFFICER` — yet `AppRoutes.tsx` & `Sidebar.tsx` block `SECURITY_OFFICER` from `/admin`, `/admin/roles-permissions`, `/profile`, and `/apply-leave`.
-   - Conversely, `/hierarchy` (`OrgHierarchy.tsx`) allows `EMPLOYEE`, even though it calls `GET /api/departments` and `GET /api/departments/hierarchy`, which require `DEPARTMENT_VIEW` (plain `EMPLOYEE` lacks `DEPARTMENT_VIEW` in Liquibase `014`).
-   - Similarly, `/apply-leave` allows a `MANAGER`-only account, even though Liquibase `014` only grants `LEAVE_CREATE` and `LEAVE_CANCEL` to `ADMIN`, `HR`, and `EMPLOYEE` (requires composite `MANAGER` + `EMPLOYEE` roles to submit/cancel own leave).
-3. **Dual-Approval UX Gap (`PARTIALLY_APPROVED`) & Data Truncation (High)**:
-   - `LeaveApprovals.tsx` caps global HR/Admin fetches at `page=0, size=100` and filters client-side instead of delegating to `GET /api/leave-requests` server filters and `Pageable`.
-   - `ManagerDashboard.tsx`, `LeaveApprovals.tsx`, and `TeamLeaveDetailModal.tsx` do not disable approve/reject controls when the caller's stage (`managerApprovalStatus` or `hrApprovalStatus`) is already `APPROVED`, causing `400 Bad Request` on duplicate clicks.
-   - `MyLeaves.tsx` & `Dashboard.tsx` exclude `PARTIALLY_APPROVED` from cancellation eligibility, dashboard pending metrics, or filter tabs, and `ApplyLeave.tsx` checks next-year leave dates against current-year balance quotas.
+### Status of December 3 Top Risks (Reconciled)
+1. **Production Deployment & CORS (`ENV-01`, `ENV-02`, `ENV-03`) — MITIGATED VIA NGINX REVERSE PROXY / OPEN FOR SEPARATE CDN ORIGINS**: `frontend/Dockerfile` (`nginxinc/nginx-unprivileged:1.27-alpine`), `frontend/nginx.conf`, root `docker-compose.yml` (`lms-frontend`), `.env.production.example`, `resolveApiBaseUrl()` in `src/api/client.ts`, and `verify-production-build.mjs` are implemented and verified in CI Run [`49326724802`](https://github.com/desireddymohithreddy0925/LEAVE-MANAGEMENT-SYSTEM/actions/runs/49326724802) (`docker-compose-e2e`). Same-origin proxy deployment eliminates cross-origin CORS blocks (`ENV-01`). Separate static CDN hosting (`KI-006`) still requires adding the HTTPS origin to `SecurityConfig.corsConfigurationSource()` and aligning Google Fonts CDN origins in `ENV-03`.
+2. **RBAC Mismatch Between Liquibase Permissions and Frontend Guards (`RBAC-01`..`04`) — RESOLVED IN FRONTEND**:
+   - `AppRoutes.tsx` & `Sidebar.tsx` now grant `SECURITY_OFFICER` access to `/admin`, `/admin/roles-permissions`, and `/profile`, while `AdminDashboard.tsx` and `RolesPermissions.tsx` isolate workforce/HR APIs when unauthorized (`AdminDashboard.tsx` also integrates `/false-positive`).
+   - `OrgHierarchy.tsx` guards `canViewOrgTree = hasAnyRole(['ADMIN', 'HR', 'MANAGER'])` before calling `/api/departments` and `/api/departments/hierarchy`, so `EMPLOYEE` calls only `/api/employees/me/hierarchy` without triggering `403`.
+   - `ApplyLeave.tsx`, `MyLeaves.tsx`, and `Profile.tsx` remain accessible to `MANAGER`; single-role `MANAGER` accounts without composite `EMPLOYEE` role permissions are documented as an expected Liquibase `014` RBAC constraint (`BE-CON-001`).
+   - `EmployeeDetailModal.tsx` now fetches `GET /api/employees/{id}` and resolves linked account roles from `/api/users` with a self-role-overwrite guard.
+3. **Dual-Approval UX Gap (`FUNC-01`..`03`) & Truncation (`FUNC-06`) — RESOLVED (WITH `FUNC-02` CAP NOTE)**:
+   - `ApplyLeave.tsx` now dynamically fetches `/api/leave-balances/me?year=<selectedStartYear>` and supports `requiresDualApproval`.
+   - `ManagerDashboard.tsx`, `LeaveApprovals.tsx`, and `TeamLeaveDetailModal.tsx` enforce Stage 1/2 completion lockouts and self-request segregation (`ApprovalAndCancellation.test.tsx`). `LeaveApprovals.tsx` adds `status`, `startDate`, `endDate`, and clean `useEffect` dependencies (though global HR/Admin fetches per status tab still request `page: 0, size: 100`).
+   - `MyLeaves.tsx` & `Dashboard.tsx` support `PARTIALLY_APPROVED`, `LeaveStatusChip`, and UTC-safe local date parsing (`getLocalIsoDate()`); `fetchAllEmployeesDirectory()` eliminates the silent `200`-row employee picker truncation.
 
 ---
 
@@ -92,62 +99,64 @@
 
 ---
 
-## 3. Complete Frontend-to-Backend API Mapping Matrix (`63` Integrated Endpoints)
+## 3. Complete Frontend-to-Backend API Mapping Matrix (`66` Integrated Handler Methods; `63` in Dec 3 Baseline + `3` Post-Dec-3 Integrations)
 
 ### 3.1 Authentication & User Session
 | Method | Backend URL | Frontend Caller(s) | Request Params / DTO | Response DTO | Backend Security | Frontend Guard | Contract Verdict |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `POST` | `/api/auth/login` | `AuthContext.tsx:154`, `Login.tsx` | `AuthRequestDTO` (`email, password`) | `AuthResponseDTO` (`accessToken, refreshToken, user`) | `permitAll` | Public `/login` | Match (Login client validates password min `6` vs min `8` on password-create DTOs) |
 | `POST` | `/api/auth/refresh` | `client.ts` (401 interceptor), `AuthContext.tsx` | `TokenRefreshRequestDTO` (`refreshToken`) | `AuthResponseDTO` | `permitAll` | Automatic | Match |
-| `POST` | `/api/auth/logout` | `AuthContext.tsx:171` | `TokenRefreshRequestDTO` (`refreshToken`) | `String` | `permitAll` | Authenticated UI | Minor: `/logout` not in `isAuthRoute` exclusion list in `client.ts` |
+| `POST` | `/api/auth/logout` | `AuthContext.tsx:171` | `TokenRefreshRequestDTO` (`refreshToken`) | `String` | `permitAll` | Authenticated UI | **Match (Resolved)** (`AUTH-01`: `/api/auth/logout` excluded in `isAuthRoute` at `client.ts:214`) |
 
 ### 3.2 Employee Self-Service & Leave Lifecycle
 | Method | Backend URL | Frontend Caller(s) | Request Params / DTO | Response DTO | Backend Security | Frontend Guard | Contract Verdict |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `GET` | `/api/employees/me` | `AuthContext.tsx:97` | — | `EmployeeResponseDTO` | `isAuthenticated()` | All authenticated routes | Match |
-| `PUT` | `/api/employees/me/profile` | `Profile.tsx:86` | `EmployeeProfileUpdateDTO` (`firstName, lastName, phone?`) | `EmployeeResponseDTO` | `isAuthenticated()` | `EMPLOYEE, MANAGER, HR, ADMIN` | Route guard excludes `SECURITY_OFFICER` |
-| `PUT` | `/api/employees/me/password` | `Profile.tsx:122` | `PasswordChangeRequestDTO` (`currentPassword, newPassword[8..100]`) | `String` | `isAuthenticated()` | `EMPLOYEE, MANAGER, HR, ADMIN` | Route guard excludes `SECURITY_OFFICER` |
-| `GET` | `/api/leave-types` | `Dashboard.tsx:96`, `ApplyLeave.tsx:78`, `LeaveTypeManagement.tsx:76`, `LeaveBalanceManagement.tsx:117`, `AdminDashboard.tsx:150` | `?active={boolean}` (optional) | `List<LeaveTypeResponseDTO>` | `isAuthenticated()` | Various | Match |
-| `GET` | `/api/leave-balances/me` | `Dashboard.tsx:76`, `ApplyLeave.tsx:80,83` | `?year={int}` (optional) | `List<LeaveBalanceResponseDTO>` | `isAuthenticated()` | `EMPLOYEE, MANAGER, HR, ADMIN` | Defect: `ApplyLeave.tsx` queries `currentYear` only even when `startDate` is next year |
-| `GET` | `/api/leave-requests/check-overlap` | `ApplyLeave.tsx:165` | `?startDate=YYYY-MM-DD&endDate=YYYY-MM-DD` (backend also supports optional `employeeId`) | `OverlapCheckResponseDTO` (`overlapping, message, conflictingRequests`) | `isAuthenticated()` | `EMPLOYEE, MANAGER, HR, ADMIN` | Minor TS gap: `OverlapCheckResponse` omits `conflictingRequests` |
-| `POST` | `/api/leave-requests` | `ApplyLeave.tsx:247` | `LeaveRequestDTO` + `Idempotency-Key` header | `LeaveResponseDTO` (`201`) | `LEAVE_CREATE` | `EMPLOYEE, MANAGER, HR, ADMIN` | Partial mismatch: `MANAGER`-only account lacks `LEAVE_CREATE` in Liquibase `014`; TS omits `employeeId?`, `requiresDualApproval?` |
-| `GET` | `/api/leave-requests/me` | `Dashboard.tsx:87`, `MyLeaves.tsx:106` | `?status?, ?year?, Pageable` | `Page<LeaveResponseDTO>` | `isAuthenticated()` | `EMPLOYEE, MANAGER, HR, ADMIN` | Defect: `Dashboard` fetches `size=10` for summary cards; `MyLeaves` omits `PARTIALLY_APPROVED` tab and filters `searchQuery` client-side on single page |
-| `GET` | `/api/leave-requests/{id}` | `MyLeaves.tsx:154`, `TeamLeaveDetailModal.tsx:78` | Path `id` | `LeaveResponseDTO` | `@securityService.canViewLeaveRequest` | Self / Approvers | Match |
-| `PUT` | `/api/leave-requests/{id}/cancel` | `Dashboard.tsx:178`, `MyLeaves.tsx:170` | Path `id` (backend accepts `PUT/PATCH/POST`) | `LeaveResponseDTO` | `@securityService.canCancelLeaveRequest` | `PENDING` only in UI | Defect: UI restricts cancel to `PENDING` only; `MANAGER`-only lacks `LEAVE_CANCEL` in Liquibase `014` |
+| `PUT` | `/api/employees/me/profile` | `Profile.tsx:105` | `EmployeeProfileUpdateDTO` (`firstName, lastName, phone?`) | `EmployeeResponseDTO` | `isAuthenticated()` | `EMPLOYEE, MANAGER, HR, ADMIN, SECURITY_OFFICER` | **Match (Resolved)** (`RBAC-01` unlocked) |
+| `PUT` | `/api/employees/me/password` | `Profile.tsx:153` | `PasswordChangeRequestDTO` (`currentPassword, newPassword[8..100]`) | `String` | `isAuthenticated()` | `EMPLOYEE, MANAGER, HR, ADMIN, SECURITY_OFFICER` | **Match (Resolved)** (`RBAC-01` unlocked) |
+| `GET` | `/api/leave-types` | `Dashboard.tsx:101`, `ApplyLeave.tsx:102`, `LeaveTypeManagement.tsx:76`, `LeaveBalanceManagement.tsx:116`, `AdminDashboard.tsx:183` | `?active={boolean}` (optional) | `List<LeaveTypeResponseDTO>` | `isAuthenticated()` | Various | Match |
+| `GET` | `/api/leave-balances/me` | `Dashboard.tsx:73`, `ApplyLeave.tsx:84,88` | `?year={int}` (optional) | `List<LeaveBalanceResponseDTO>` | `isAuthenticated()` | `EMPLOYEE, MANAGER, HR, ADMIN` | **Match (Resolved)** (`FUNC-01`: re-queries selected `startDate` year in `ApplyLeave.tsx`) |
+| `GET` | `/api/leave-requests/check-overlap` | `ApplyLeave.tsx:177` | `?startDate=YYYY-MM-DD&endDate=YYYY-MM-DD` (backend also supports optional `employeeId`) | `OverlapCheckResponseDTO` (`overlapping, message, conflictingRequests`) | `isAuthenticated()` | `EMPLOYEE, MANAGER, HR, ADMIN` | **Match (Resolved)** (`OverlapCheckResponse.conflictingRequests?` added in `types/index.ts`) |
+| `POST` | `/api/leave-requests` | `ApplyLeave.tsx:265` | `LeaveRequestDTO` + `Idempotency-Key` header | `LeaveResponseDTO` (`201`) | `LEAVE_CREATE` | `EMPLOYEE, MANAGER, HR, ADMIN` | **Match w/ Constraint (`BE-CON-001`)** (`CreateLeaveRequestDTO` updated; single-role `MANAGER` requires composite `EMPLOYEE` role per Liquibase `014`) |
+| `GET` | `/api/leave-requests/me` | `Dashboard.tsx:89`, `MyLeaves.tsx:109` | `?status?, ?year?, Pageable` | `Page<LeaveResponseDTO>` | `isAuthenticated()` | `EMPLOYEE, MANAGER, HR, ADMIN` | **Match (Resolved)** (`FUNC-04`/`05`: `Dashboard` uses `size=50` + local dates; `MyLeaves` uses `LeaveStatusChip` + `PARTIALLY_APPROVED`) |
+| `GET` | `/api/leave-requests/{id}` | `MyLeaves.tsx:155`, `TeamLeaveDetailModal.tsx:81` | Path `id` | `LeaveResponseDTO` | `@securityService.canViewLeaveRequest` | Self / Approvers | Match |
+| `PUT` | `/api/leave-requests/{id}/cancel` | `Dashboard.tsx:184`, `MyLeaves.tsx:172` | Path `id` (backend accepts `PUT/PATCH/POST`) | `LeaveResponseDTO` | `@securityService.canCancelLeaveRequest` | `PENDING, PARTIALLY_APPROVED, APPROVED` | **Match (Resolved)** (`ApprovalAndCancellation.test.tsx`; single-role `MANAGER` requires `EMPLOYEE` role per `BE-CON-001`) |
 
 ### 3.3 Manager & Approval Workflows
 | Method | Backend URL | Frontend Caller(s) | Request Params / DTO | Response DTO | Backend Security | Frontend Guard | Contract Verdict |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `GET` | `/api/managers/me/team` | `ManagerDashboard.tsx:119` | — | `List<EmployeeResponseDTO>` | `LEAVE_VIEW_TEAM` | `MANAGER, ADMIN` | Match |
-| `GET` | `/api/managers/me/leave-requests` | `ManagerDashboard.tsx:120`, `LeaveApprovals.tsx:105` | — | `List<LeaveResponseDTO>` | `LEAVE_VIEW_TEAM` | `MANAGER, ADMIN` | Match (note backend alias `/api/managers/me/hierarchy` unused) |
-| `GET` | `/api/managers/me/team-hierarchy` | `ManagerDashboard.tsx:121` | — | `TeamHierarchyDTO` | `LEAVE_VIEW_TEAM` | `MANAGER, ADMIN` | Minor: error silently swallowed |
-| `GET` | `/api/leave-requests` | `LeaveApprovals.tsx:109`, `AdminDashboard.tsx:152,155,158` | `?employeeId?, ?status?, ?startDate?, ?endDate?, ?leaveTypeId?, ?departmentId?, Pageable` | `Page<LeaveResponseDTO>` | `LEAVE_VIEW_ALL` | `HR, ADMIN` | Defect: `LeaveApprovals` hardcodes `size=100` instead of server pagination/filters |
-| `GET` | `/api/leave-requests/{id}/signoffs` | `TeamLeaveDetailModal.tsx:79` | Path `id` | `List<LeaveSignoffResponseDTO>` | `@securityService.canViewLeaveRequest` | `MANAGER, HR, ADMIN` | Match |
-| `GET` | `/api/leave-requests/employee/{employeeId}` | `EmployeeLeaveDrawer.tsx:52` | Path `employeeId` | `List<LeaveResponseDTO>` | `@securityService.canViewEmployee` | `MANAGER, HR, ADMIN` | Match |
-| `GET` | `/api/leave-balances/employee/{employeeId}` | `LeaveBalanceManagement.tsx:156`, `EmployeeLeaveDrawer.tsx:50`, `TeamLeaveDetailModal.tsx:82`, `LeaveApprovalDecisionDialogs.tsx:114` | Path `employeeId`, `?year?` | `List<LeaveBalanceResponseDTO>` | `@securityService.canViewEmployee` | `MANAGER, HR, ADMIN` | Match |
-| `PUT` | `/api/leave-requests/{id}/approve` | `LeaveApprovalDecisionDialogs.tsx:106` | Path `id` (`PUT/PATCH/POST`) | `LeaveResponseDTO` | `@securityService.canApproveLeaveRequest` | `MANAGER, HR, ADMIN` | Defect: UI allows clicking Approve again after own stage (`managerApprovalStatus` / `hrApprovalStatus`) is already `APPROVED` |
-| `PUT` | `/api/leave-requests/{id}/reject` | `LeaveApprovalDecisionDialogs.tsx:320` | Body `RejectRequestDTO` (`{ reason }`) (`PUT/PATCH/POST`) | `LeaveResponseDTO` | `@securityService.canRejectLeaveRequest` | `MANAGER, HR, ADMIN` | Same stage-lock defect as approve |
+| `GET` | `/api/managers/me/team` | `ManagerDashboard.tsx:122` | — | `List<EmployeeResponseDTO>` | `LEAVE_VIEW_TEAM` | `MANAGER, ADMIN` | Match *(see `BE-SEC-002`: raw `salary`/`phone` masked UI-side only)* |
+| `GET` | `/api/managers/me/leave-requests` | `ManagerDashboard.tsx:123`, `LeaveApprovals.tsx:113` | — | `List<LeaveResponseDTO>` | `LEAVE_VIEW_TEAM` | `MANAGER, ADMIN` | Match (note backend alias `/api/managers/me/hierarchy` unused) |
+| `GET` | `/api/managers/me/team-hierarchy` | `ManagerDashboard.tsx:124` | — | `TeamHierarchyDTO` | `LEAVE_VIEW_TEAM` | `MANAGER, ADMIN` | **Match (Resolved)** (`FUNC-07`: error banner surfaced) |
+| `GET` | `/api/leave-requests` | `LeaveApprovals.tsx:122-134`, `AdminDashboard.tsx:191-209` | `?employeeId?, ?status?, ?startDate?, ?endDate?, ?leaveTypeId?, ?departmentId?, Pageable` | `Page<LeaveResponseDTO>` | `LEAVE_VIEW_ALL` | `HR, ADMIN` | **Partial (`FUNC-02`)**: passes `status`/`year` server filters & reactive deps, though per-bucket queries request `size: 100` |
+| `GET` | `/api/leave-requests/{id}/signoffs` | `TeamLeaveDetailModal.tsx:82` | Path `id` | `List<LeaveSignoffResponseDTO>` | `@securityService.canViewLeaveRequest` | `MANAGER, HR, ADMIN` | Match |
+| `GET` | `/api/leave-requests/employee/{employeeId}` | `EmployeeLeaveDrawer.tsx:53` | Path `employeeId` | `List<LeaveResponseDTO>` | `@securityService.canViewEmployee` | `MANAGER, HR, ADMIN` | Match |
+| `GET` | `/api/leave-balances/employee/{employeeId}` | `LeaveBalanceManagement.tsx:155`, `EmployeeLeaveDrawer.tsx:47`, `TeamLeaveDetailModal.tsx:85`, `LeaveApprovalDecisionDialogs.tsx:76,118` | Path `employeeId`, `?year?` | `List<LeaveBalanceResponseDTO>` | `@securityService.canViewEmployee` | `MANAGER, HR, ADMIN` | Match |
+| `PUT` | `/api/leave-requests/{id}/approve` | `LeaveApprovalDecisionDialogs.tsx:109` | Path `id` (`PUT/PATCH/POST`) | `LeaveResponseDTO` | `@securityService.canApproveLeaveRequest` | `MANAGER, HR, ADMIN` | **Match (Resolved)** (`FUNC-03`: Stage 1/2 completion lockouts & self-approval guard enforced) |
+| `PUT` | `/api/leave-requests/{id}/reject` | `LeaveApprovalDecisionDialogs.tsx:330` | Body `RejectRequestDTO` (`{ reason }`) (`PUT/PATCH/POST`) | `LeaveResponseDTO` | `@securityService.canRejectLeaveRequest` | `MANAGER, HR, ADMIN` | **Match (Resolved)** (mandatory trimmed reason & stage lockouts enforced) |
 
 ### 3.4 Employees, Departments & Organization Hierarchy
 | Method | Backend URL | Frontend Caller(s) | Request Params / DTO | Response DTO | Backend Security | Frontend Guard | Contract Verdict |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `GET` | `/api/employees` | `EmployeeManagement.tsx:126,153`, `DepartmentManagement.tsx`, `OrgHierarchy.tsx`, `LeaveBalanceManagement.tsx:113`, `AdminDashboard.tsx:148` | `?search?, Pageable` | `Page<EmployeeResponseDTO>` | `EMPLOYEE_VIEW` | `ADMIN, HR, MANAGER` (+ `EMPLOYEE` on `/hierarchy`!) | Defect: `/hierarchy` swallows or fails for `EMPLOYEE` lacking `EMPLOYEE_VIEW`; picker dropdowns capped at `size=200` |
-| `POST` | `/api/employees` | `EmployeeFormDialog.tsx:196` | `EmployeeRequestDTO` | `EmployeeResponseDTO` (`201`) | `EMPLOYEE_CREATE` | `ADMIN, HR` (`canManageEmployees` in `EmployeeManagement.tsx:69,299`) | Match (`MANAGER` has read-only access on `/employees`) |
+| `GET` | `/api/employees` | `EmployeeManagement.tsx:155`, `OrgHierarchy.tsx:57`, `organizationUtils.ts:260-273`, `AdminDashboard.tsx:175` | `?search?, Pageable` | `Page<EmployeeResponseDTO>` | `EMPLOYEE_VIEW` | `ADMIN, HR, MANAGER` | **Match (Resolved)** (`RBAC-02` & `FUNC-06`: `OrgHierarchy` gated; pickers use `fetchAllEmployeesDirectory()`) |
+| `GET` | `/api/employees/{id}` | `EmployeeDetailModal.tsx:127` | Path `id` | `EmployeeResponseDTO` | `@securityService.canViewEmployee` | `ADMIN, HR, MANAGER` | **Integrated Post-Dec-3** *(previously listed in Section 4.1)* |
+| `POST` | `/api/employees` | `EmployeeFormDialog.tsx:196` | `EmployeeRequestDTO` | `EmployeeResponseDTO` (`201`) | `EMPLOYEE_CREATE` | `ADMIN, HR` (`canManageEmployees` in `EmployeeManagement.tsx`) | Contract Match *(Backend `BE-SEC-001`: sets plaintext `"ChangeMe123!"`)* |
 | `PUT` | `/api/employees/{id}` | `EmployeeFormDialog.tsx:195` | `EmployeeRequestDTO` | `EmployeeResponseDTO` | `EMPLOYEE_UPDATE` | `ADMIN, HR` | Match |
-| `PUT` | `/api/employees/{id}/department` | `EmployeeDetailModal.tsx:139` | `?departmentId=` | `EmployeeResponseDTO` | `EMPLOYEE_UPDATE` | `ADMIN, HR` | Match |
-| `PATCH` | `/api/employees/{id}/status` | `EmployeeDetailModal.tsx:162` | `?status=` | `EmployeeResponseDTO` | `EMPLOYEE_UPDATE` | `ADMIN, HR` | Match |
-| `PATCH` | `/api/employees/{id}/manager` | `ManagerAssignDialog.tsx:95` | `?managerId?=` | `EmployeeResponseDTO` | `EMPLOYEE_UPDATE` | `ADMIN, HR` | Match |
-| `PATCH` | `/api/employees/{id}/role` | `EmployeeDetailModal.tsx:186` | `?roleName=` | `EmployeeResponseDTO` | `ROLE_PERMISSION_MANAGE` | `ADMIN` / `EmployeeDetailModal` | Defect: UI dropdown defaults hardcoded to `'EMPLOYEE'` (cannot see current role); offers `SECURITY_OFFICER` despite route lockouts |
-| `DELETE` | `/api/employees/{id}` | `EmployeeDetailModal.tsx:736` | Path `id` | `void` (`200`) | `EMPLOYEE_DEACTIVATE` | `ADMIN, HR` | Match |
-| `GET` | `/api/employees/me/hierarchy` | `HierarchyTreeView.tsx:185` | — | `EmployeeHierarchyDTO` | `isAuthenticated()` | `/hierarchy` | Match |
-| `GET` | `/api/employees/{id}/hierarchy` | `HierarchyTreeView.tsx:185` | Path `id` | `EmployeeHierarchyDTO` | `@securityService.canViewEmployee` | `/hierarchy`, `/departments`, `/employees` | Match |
-| `GET` | `/api/departments` | `DepartmentManagement.tsx:131`, `EmployeeManagement.tsx:125`, `OrgHierarchy.tsx:53`, `LeaveBalanceManagement.tsx:116`, `AdminDashboard.tsx:149` | — | `List<DepartmentResponseDTO>` | `DEPARTMENT_VIEW` | `/departments`, `/employees`, `/hierarchy`, `/admin`, `/admin/leave-balances` | Defect: `EMPLOYEE` lacks `DEPARTMENT_VIEW` in Liquibase `014`, causing `403` on `/hierarchy`; TS `Department` declares phantom `active?: boolean` |
-| `GET` | `/api/departments/hierarchy` | `OrgHierarchy.tsx:54`, `DepartmentManagement.tsx:132` | — | `List<DepartmentHierarchyDTO>` | `DEPARTMENT_VIEW` | `/hierarchy`, `/departments` | Defect: `403` for `EMPLOYEE` on `/hierarchy`; silently swallowed on `/departments` |
-| `GET` | `/api/departments/{id}/employees` | `DepartmentManagement.tsx:208`, `EmployeeManagement.tsx:158`, `InitializeBalancesDialog.tsx:135` | Path `id` | `List<EmployeeResponseDTO>` | `DEPARTMENT_VIEW` | `ADMIN, HR, MANAGER` | Match |
-| `POST` | `/api/departments` | `DepartmentManagement.tsx:253` | `DepartmentRequestDTO` (`{ name }`) | `DepartmentResponseDTO` (`201`) | `DEPARTMENT_MANAGE` | `ADMIN, HR` | Match |
-| `PUT` | `/api/departments/{id}` | `DepartmentManagement.tsx:250` | `DepartmentRequestDTO` (`{ name }`) | `DepartmentResponseDTO` | `DEPARTMENT_MANAGE` | `ADMIN, HR` | Match |
-| `PATCH` | `/api/departments/{id}/manager` | `ManagerAssignDialog.tsx:106` | `?managerId?=` | `DepartmentResponseDTO` | `DEPARTMENT_MANAGE` | `ADMIN, HR` | Match |
-| `DELETE` | `/api/departments/{id}` | `DepartmentManagement.tsx:271` | Path `id` | `void` (`204`) | `DEPARTMENT_MANAGE` | `ADMIN, HR` | Match |
+| `PUT` | `/api/employees/{id}/department` | `EmployeeDetailModal.tsx:195` | `?departmentId=` | `EmployeeResponseDTO` | `EMPLOYEE_UPDATE` | `ADMIN, HR` | Match |
+| `PATCH` | `/api/employees/{id}/status` | `EmployeeDetailModal.tsx:218` | `?status=` | `EmployeeResponseDTO` | `EMPLOYEE_UPDATE` | `ADMIN, HR` | Match |
+| `PATCH` | `/api/employees/{id}/manager` | `ManagerAssignDialog.tsx:96` | `?managerId?=` | `EmployeeResponseDTO` | `EMPLOYEE_UPDATE` | `ADMIN, HR` | Match |
+| `PATCH` | `/api/employees/{id}/role` | `EmployeeDetailModal.tsx:242` | `?roleName=` | `EmployeeResponseDTO` | `ROLE_PERMISSION_MANAGE` | `ADMIN` / `EmployeeDetailModal` | **Match (Resolved)** (`RBAC-04`: resolves current role via `/api/users` + self-demotion guard) |
+| `DELETE` | `/api/employees/{id}` | `EmployeeDetailModal.tsx:845` | Path `id` | `void` (`200`) | `EMPLOYEE_DEACTIVATE` | `ADMIN, HR` | Contract Match (`BE-BUG-001`: backend `EmployeeService.deleteEmployee` returns `200` without deleting row due to `User` `CascadeType.ALL`) |
+| `GET` | `/api/employees/me/hierarchy` | `HierarchyTreeView.tsx:202` | — | `EmployeeHierarchyDTO` | `isAuthenticated()` | `/hierarchy` | Match |
+| `GET` | `/api/employees/{id}/hierarchy` | `HierarchyTreeView.tsx:203` | Path `id` | `EmployeeHierarchyDTO` | `@securityService.canViewEmployee` | `/hierarchy`, `/departments`, `/employees` | Match |
+| `GET` | `/api/departments` | `DepartmentManagement.tsx:133`, `EmployeeManagement.tsx:129`, `OrgHierarchy.tsx:55`, `LeaveBalanceManagement.tsx:115`, `AdminDashboard.tsx:180` | — | `List<DepartmentResponseDTO>` | `DEPARTMENT_VIEW` | `/departments`, `/employees`, `/hierarchy` (`ADMIN/HR/MANAGER`), `/admin`, `/admin/leave-balances` | **Match (Resolved)** (`RBAC-02`: `/hierarchy` no longer invokes for `EMPLOYEE`; `Department.active?` kept as optional fallback) |
+| `GET` | `/api/departments/hierarchy` | `OrgHierarchy.tsx:56`, `DepartmentManagement.tsx:134` | — | `List<DepartmentHierarchyDTO>` | `DEPARTMENT_VIEW` | `/hierarchy` (`ADMIN/HR/MANAGER`), `/departments` | **Match (Resolved)** (`RBAC-02` + `FUNC-07`) |
+| `GET` | `/api/departments/{id}/hierarchy` | `DepartmentManagement.tsx:172` | Path `id` | `DepartmentHierarchyDTO` | `DEPARTMENT_VIEW` | `/departments` | **Integrated Post-Dec-3** *(previously listed in Section 4.1)* |
+| `GET` | `/api/departments/{id}/employees` | `DepartmentManagement.tsx:212`, `EmployeeManagement.tsx:161`, `InitializeBalancesDialog.tsx:136` | Path `id` | `List<EmployeeResponseDTO>` | `DEPARTMENT_VIEW` | `ADMIN, HR, MANAGER` | Match |
+| `POST` | `/api/departments` | `DepartmentManagement.tsx:257` | `DepartmentRequestDTO` (`{ name }`) | `DepartmentResponseDTO` (`201`) | `DEPARTMENT_MANAGE` | `ADMIN, HR` | Match |
+| `PUT` | `/api/departments/{id}` | `DepartmentManagement.tsx:254` | `DepartmentRequestDTO` (`{ name }`) | `DepartmentResponseDTO` | `DEPARTMENT_MANAGE` | `ADMIN, HR` | Match |
+| `PATCH` | `/api/departments/{id}/manager` | `ManagerAssignDialog.tsx:107` | `?managerId?=` | `DepartmentResponseDTO` | `DEPARTMENT_MANAGE` | `ADMIN, HR` | Match |
+| `DELETE` | `/api/departments/{id}` | `DepartmentManagement.tsx:275` | Path `id` | `void` (`204`) | `DEPARTMENT_MANAGE` | `ADMIN, HR` | Match |
 
 ### 3.5 Leave Types, Balances, RBAC, Users & Security Governance
 | Method | Backend URL | Frontend Caller(s) | Request Params / DTO | Response DTO | Backend Security | Frontend Guard | Contract Verdict |
@@ -157,41 +166,44 @@
 | `PUT` | `/api/leave-types/{id}/activate` | `LeaveTypeManagement.tsx:118` | Path `id` | `LeaveTypeResponseDTO` | `LEAVE_TYPE_MANAGE` | `ADMIN, HR` | Match |
 | `PUT` | `/api/leave-types/{id}/deactivate` | `LeaveTypeManagement.tsx:118` | Path `id` | `LeaveTypeResponseDTO` | `LEAVE_TYPE_MANAGE` | `ADMIN, HR` | Match |
 | `DELETE` | `/api/leave-types/{id}` | `LeaveTypeManagement.tsx:136` | Path `id` | `void` (`204`) | `LEAVE_TYPE_MANAGE` | `ADMIN, HR` | Match |
-| `GET` | `/api/leave-balances` | `LeaveBalanceManagement.tsx:112`, `AdminDashboard.tsx:151` | — | `List<LeaveBalanceResponseDTO>` | `LEAVE_BALANCE_MANAGE` | `ADMIN, HR` | Match (unpaginated list on backend) |
-| `POST` | `/api/leave-balances` | `LeaveBalanceFormDialog.tsx:169` | `LeaveBalanceRequestDTO` | `LeaveBalanceResponseDTO` (`201`) | `LEAVE_BALANCE_MANAGE` | `ADMIN, HR` | TS `LeaveBalance` declares legacy phantom `totalDays`/`usedDays`/`availableDays` |
+| `GET` | `/api/leave-balances` | `LeaveBalanceManagement.tsx:113`, `AdminDashboard.tsx:186` | — | `List<LeaveBalanceResponseDTO>` | `LEAVE_BALANCE_MANAGE` | `ADMIN, HR` | Match (unpaginated list on backend) |
+| `POST` | `/api/leave-balances` | `LeaveBalanceFormDialog.tsx:169` | `LeaveBalanceRequestDTO` | `LeaveBalanceResponseDTO` (`201`) | `LEAVE_BALANCE_MANAGE` | `ADMIN, HR` | Optional legacy aliases (`totalDays`/`usedDays`/`availableDays`) retained safely |
 | `PUT` | `/api/leave-balances/{id}` | `LeaveBalanceFormDialog.tsx:156` | `LeaveBalanceRequestDTO` | `LeaveBalanceResponseDTO` | `LEAVE_BALANCE_MANAGE` | `ADMIN, HR` | Match |
-| `DELETE` | `/api/leave-balances/{id}` | `LeaveBalanceManagement.tsx:277` | Path `id` | `void` (`204`) | `LEAVE_BALANCE_MANAGE` | `ADMIN, HR` | Match |
-| `POST` | `/api/leave-balances/employee/{employeeId}/initialize` | `InitializeBalancesDialog.tsx:112,153` | `?year?` | `List<LeaveBalanceResponseDTO>` | `LEAVE_BALANCE_MANAGE` | `ADMIN, HR` | Minor UI bug in `InitializeBalancesDialog.tsx:70` (`defaultEmployeeId ? 'SINGLE' : 'SINGLE'`) |
-| `GET` | `/api/roles` | `RolesPermissions.tsx:120` | — | `List<RoleResponseDTO>` | `ROLE_PERMISSION_MANAGE \| hasRole('ADMIN')` | `ADMIN` | Match |
-| `GET` | `/api/permissions` | `RolesPermissions.tsx:121` | — | `List<PermissionResponseDTO>` | `ROLE_PERMISSION_MANAGE \| hasRole('ADMIN')` | `ADMIN` | Match |
-| `GET` | `/api/roles/{roleId}/permissions` | `RolesPermissions.tsx:130` | Path `roleId` | `List<PermissionResponseDTO>` | `ROLE_PERMISSION_MANAGE \| hasRole('ADMIN')` | `ADMIN` | Match |
-| `PUT` | `/api/roles/{roleId}/permissions` | `RolesPermissions.tsx:249` | `List<Long>` | `List<PermissionResponseDTO>` | `ROLE_PERMISSION_MANAGE \| hasRole('ADMIN')` | `ADMIN` | Match |
-| `GET` | `/api/users` | `AdminDashboard.tsx:185`, `RolesPermissions.tsx:173` | `?locked?, Pageable` | `Page<UserResponseDTO>` | `hasRole('ADMIN') \| SECURITY_EVENT_MANAGE \| USER_LOCK_MANAGE` | `ADMIN` | RBAC gap: `SECURITY_OFFICER` allowed in backend, blocked in frontend |
-| `PUT` | `/api/users/{id}/lock` | `RolesPermissions.tsx:273` | `?reason?` (`null` body) | `UserResponseDTO` | `hasRole('ADMIN') \| SECURITY_EVENT_MANAGE \| USER_LOCK_MANAGE` | `ADMIN` | RBAC gap: `SECURITY_OFFICER` blocked in frontend |
-| `PUT` | `/api/users/{id}/unlock` | `AdminDashboard.tsx:271`, `RolesPermissions.tsx:290` | Path `id` | `UserResponseDTO` | `hasRole('ADMIN') \| SECURITY_EVENT_MANAGE \| USER_LOCK_MANAGE` | `ADMIN` | RBAC gap: `SECURITY_OFFICER` blocked in frontend |
-| `GET` | `/api/security-events/summary` | `AdminDashboard.tsx:161` | — | `SecurityEventSummaryDTO` | `ROLE_ADMIN \| ADMIN_VIEW \| AUDIT_LOG_VIEW \| ROLE_HR \| SECURITY_EVENT_MANAGE` | `ADMIN` | RBAC gap (`SECURITY_OFFICER`, `HR` have no route to `/admin`); error swallowed |
-| `GET` | `/api/security-events` | `AdminDashboard.tsx:165` | `?eventType?, ?severity?, ?status?, ?userId?, ?email?, ?ipAddress?, ?minThreatScore?, ?startDate?, ?endDate?, Pageable` | `Page<SecurityEventResponseDTO>` | Same as summary | `ADMIN` | Error swallowed; only first 10 loaded with no server filters |
-| `POST` | `/api/security-events/{id}/investigate` | `AdminDashboard.tsx:237` | `?notes?` (`null` body) | `SecurityEventResponseDTO` | `ROLE_ADMIN \| SECURITY_EVENT_MANAGE` | `ADMIN` | RBAC gap: `SECURITY_OFFICER` excluded |
-| `POST` | `/api/security-events/{id}/resolve` | `AdminDashboard.tsx:254` | `?notes?` (`null` body) | `SecurityEventResponseDTO` | `ROLE_ADMIN \| SECURITY_EVENT_MANAGE` | `ADMIN` | RBAC gap: `SECURITY_OFFICER` excluded |
-| `GET` | `/api/audit-logs` | `AdminDashboard.tsx:170` | `?userId?, ?action?, ?entityType?, ?entityId?, ?startDate?, ?endDate?, Pageable` | `Page<AuditLogResponseDTO>` | `ADMIN_VIEW \| ROLE_ADMIN \| AUDIT_LOG_VIEW` | `ADMIN` | Error swallowed; no dedicated full audit log view/filter UI |
-| `GET` | `/api/audit-logs/authorization` | `AdminDashboard.tsx:175` | `?userId?, ?email?, ?action?, ?resource?, ?decision?, ?startDate?, ?endDate?, Pageable` | `Page<AuthorizationAuditResponseDTO>` | `ADMIN_VIEW \| ROLE_ADMIN \| AUDIT_LOG_VIEW` | `ADMIN` | Error swallowed; `AuthorizationAuditController` endpoints unintegrated |
-| `GET` | `/api/login-history` | `AdminDashboard.tsx:180` | `?userId?, ?email?, ?status?, ?startDate?, ?endDate?, Pageable` | `Page<LoginHistoryResponseDTO>` | `ADMIN_VIEW \| ROLE_ADMIN \| AUDIT_LOG_VIEW` | `ADMIN` | Error swallowed |
+| `DELETE` | `/api/leave-balances/{id}` | `LeaveBalanceManagement.tsx:275` | Path `id` | `void` (`204`) | `LEAVE_BALANCE_MANAGE` | `ADMIN, HR` | Match |
+| `POST` | `/api/leave-balances/employee/{employeeId}/initialize` | `InitializeBalancesDialog.tsx:113,154` | `?year?` | `List<LeaveBalanceResponseDTO>` | `LEAVE_BALANCE_MANAGE` | `ADMIN, HR` | **Match (Resolved)** (`CODE-01` simplified) |
+| `GET` | `/api/roles` | `RolesPermissions.tsx:129` | — | `List<RoleResponseDTO>` | `ROLE_PERMISSION_MANAGE \| hasRole('ADMIN')` | `ADMIN` | Match |
+| `GET` | `/api/permissions` | `RolesPermissions.tsx:130` | — | `List<PermissionResponseDTO>` | `ROLE_PERMISSION_MANAGE \| hasRole('ADMIN')` | `ADMIN` | Match |
+| `GET` | `/api/roles/{roleId}/permissions` | `RolesPermissions.tsx:139` | Path `roleId` | `List<PermissionResponseDTO>` | `ROLE_PERMISSION_MANAGE \| hasRole('ADMIN')` | `ADMIN` | Match |
+| `PUT` | `/api/roles/{roleId}/permissions` | `RolesPermissions.tsx:259` | `List<Long>` | `List<PermissionResponseDTO>` | `ROLE_PERMISSION_MANAGE \| hasRole('ADMIN')` | `ADMIN` | Match |
+| `GET` | `/api/users` | `AdminDashboard.tsx:250`, `RolesPermissions.tsx:182`, `EmployeeDetailModal.tsx:144` | `?locked?, Pageable` | `Page<UserResponseDTO>` | `hasRole('ADMIN') \| SECURITY_EVENT_MANAGE \| USER_LOCK_MANAGE` | `ADMIN, SECURITY_OFFICER` | **Match (Resolved)** (`RBAC-01` unlocked) |
+| `PUT` | `/api/users/{id}/lock` | `RolesPermissions.tsx:282` | `?reason?` (`null` body) | `UserResponseDTO` | `hasRole('ADMIN') \| SECURITY_EVENT_MANAGE \| USER_LOCK_MANAGE` | `ADMIN, SECURITY_OFFICER` | **Match (Resolved)** (`RBAC-01` unlocked) |
+| `PUT` | `/api/users/{id}/unlock` | `AdminDashboard.tsx:354`, `RolesPermissions.tsx:299` | Path `id` | `UserResponseDTO` | `hasRole('ADMIN') \| SECURITY_EVENT_MANAGE \| USER_LOCK_MANAGE` | `ADMIN, SECURITY_OFFICER` | **Match (Resolved)** (`RBAC-01` unlocked) |
+| `GET` | `/api/security-events/summary` | `AdminDashboard.tsx:217` | — | `SecurityEventSummaryDTO` | `ROLE_ADMIN \| ADMIN_VIEW \| AUDIT_LOG_VIEW \| ROLE_HR \| SECURITY_EVENT_MANAGE` | `ADMIN, SECURITY_OFFICER` | **Match (Resolved)** (`RBAC-01` & `FUNC-07` warnings) |
+| `GET` | `/api/security-events` | `AdminDashboard.tsx:222` | `?eventType?, ?severity?, ?status?, ?userId?, ?email?, ?ipAddress?, ?minThreatScore?, ?startDate?, ?endDate?, Pageable` | `Page<SecurityEventResponseDTO>` | Same as summary | `ADMIN, SECURITY_OFFICER` | Partial failure surfaced via `safeFetch`; top-10 summary panel |
+| `POST` | `/api/security-events/{id}/investigate` | `AdminDashboard.tsx:304` | `?notes?` (`null` body) | `SecurityEventResponseDTO` | `ROLE_ADMIN \| SECURITY_EVENT_MANAGE` | `ADMIN, SECURITY_OFFICER` | Match (`RBAC-01` resolved) |
+| `POST` | `/api/security-events/{id}/resolve` | `AdminDashboard.tsx:321` | `?notes?` (`null` body) | `SecurityEventResponseDTO` | `ROLE_ADMIN \| SECURITY_EVENT_MANAGE` | `ADMIN, SECURITY_OFFICER` | Match (`RBAC-01` resolved) |
+| `POST` | `/api/security-events/{id}/false-positive` | `AdminDashboard.tsx:338` | `?notes?` (`null` body) | `SecurityEventResponseDTO` | `ROLE_ADMIN \| SECURITY_EVENT_MANAGE` | `ADMIN, SECURITY_OFFICER` | Integrated post-Dec-3 (`handleFalsePositiveEvent`) |
+| `GET` | `/api/audit-logs` | `AdminDashboard.tsx:229` | `?userId?, ?action?, ?entityType?, ?entityId?, ?startDate?, ?endDate?, Pageable` | `Page<AuditLogResponseDTO>` | `ADMIN_VIEW \| ROLE_ADMIN \| AUDIT_LOG_VIEW` | `ADMIN, SECURITY_OFFICER` | Partial failure surfaced via `safeFetch` telemetry warnings |
+| `GET` | `/api/audit-logs/authorization` | `AdminDashboard.tsx:236` | `?userId?, ?email?, ?action?, ?resource?, ?decision?, ?startDate?, ?endDate?, Pageable` | `Page<AuthorizationAuditResponseDTO>` | `ADMIN_VIEW \| ROLE_ADMIN \| AUDIT_LOG_VIEW` | `ADMIN, SECURITY_OFFICER` | Partial failure surfaced via `safeFetch` telemetry warnings |
+| `GET` | `/api/login-history` | `AdminDashboard.tsx:243` | `?userId?, ?email?, ?status?, ?startDate?, ?endDate?, Pageable` | `Page<LoginHistoryResponseDTO>` | `ADMIN_VIEW \| ROLE_ADMIN \| AUDIT_LOG_VIEW` | `ADMIN, SECURITY_OFFICER` | Partial failure surfaced via `safeFetch` telemetry warnings |
+
+*(Also newly integrated post-Dec-3 in existing sections: `GET /api/employees/{id}` in `EmployeeDetailModal.tsx:127` for fresh single-record hydration, and `GET /api/departments/{id}/hierarchy` in `DepartmentManagement.tsx:172` for per-department hierarchy drill-down.)*
 
 ---
 
-## 4. Complete Inventory of Unintegrated Backend APIs (`61` Handler Methods)
+## 4. Complete Inventory of Unintegrated Backend APIs (`58` Remaining Handler Methods; `61` in Dec 3 Baseline)
 
-### 4.1 Gaps on Partially Integrated Controllers (`27` Methods)
+### 4.1 Gaps on Partially Integrated Controllers (`24` Remaining Methods; `3` Added to UI Post-Dec-3)
 | Controller | Method & Path | Backend `@PreAuthorize` | Impact / Why Missing in UI |
 | --- | --- | --- | --- |
 | `AuthController` | `POST /api/auth/register` | `permitAll` | No self-registration page/route in frontend |
 | `AuthController` | `POST /api/auth/change-password` | `isAuthenticated()` | Duplicate of `PUT /api/employees/me/password` (used by `Profile.tsx`) |
 | `AuthController` | `GET /api/auth/login-history` | `isAuthenticated()` | Redundant with `/api/login-history/me` |
 | `EmployeeController` | `POST /api/employees/me/change-password` | `isAuthenticated()` | Intentionally `@Deprecated` in favor of `PUT /api/employees/me/password` |
-| `EmployeeController` | `GET /api/employees/{id}` | `@securityService.canViewEmployee` | Modals reuse list payload instead of fresh single-record fetch |
+| `EmployeeController` | `GET /api/employees/{id}` | `@securityService.canViewEmployee` | **NOW INTEGRATED** in `EmployeeDetailModal.tsx:127` for live single-record refresh *(removed from gap count)* |
 | `EmployeeController` | `PUT /api/employees/{id}/profile` | `@securityService.isSelf` | Redundant with `PUT /api/employees/me/profile` |
 | `DepartmentController` | `GET /api/departments/{id}` | `DEPARTMENT_VIEW` | Not needed since `/api/departments` lists all |
-| `DepartmentController` | `GET /api/departments/{id}/hierarchy` | `DEPARTMENT_VIEW` | UI uses full `/api/departments/hierarchy` |
+| `DepartmentController` | `GET /api/departments/{id}/hierarchy` | `DEPARTMENT_VIEW` | **NOW INTEGRATED** in `DepartmentManagement.tsx:172` *(removed from gap count)* |
 | `LeaveRequestController` | `GET /api/leave-requests/status/{status}` | `LEAVE_VIEW_ALL` | Covered by `GET /api/leave-requests?status=...` |
 | `LeaveTypeController` | `GET /api/leave-types/{id}` | `isAuthenticated()` | Covered by list fetch + dialog state |
 | `LeaveBalanceController` | `GET /api/leave-balances/{id}` | `LEAVE_BALANCE_MANAGE` | Covered by list fetch + dialog state |
@@ -202,7 +214,7 @@
 | `UserController` | `GET /api/users/{id}` | `hasRole('ADMIN') \| SECURITY_EVENT_MANAGE \| USER_LOCK_MANAGE \| isSelfUser` | Users tab relies on paginated `/api/users` list |
 | `AuditLogController` | `GET /api/audit-logs/security-events`, `GET /{id}`, `GET /entity/{entityType}/{entityId}`, `GET /transaction-reviews` | `ADMIN_VIEW \| ROLE_ADMIN \| AUDIT_LOG_VIEW` | No entity audit drill-down, detail inspector, or transaction-review feed on UI |
 | `LoginHistoryController` | `GET /me`, `GET /me/summary`, `GET /user/{userId}`, `GET /user/{userId}/summary` | `isAuthenticated()` (`/me*`) / Audit perms | Users cannot view own login activity/summary in `Profile.tsx`; admins cannot inspect per-user login history |
-| `SecurityEventController` | `GET /{id}`, `PATCH /{id}/status`, `POST /{id}/false-positive` | Read perms / `ROLE_ADMIN \| SECURITY_EVENT_MANAGE` | Admins/Security Officers cannot triage an incident as `FALSE_POSITIVE` or set arbitrary status |
+| `SecurityEventController` | `GET /{id}`, `PATCH /{id}/status` | Read perms / `ROLE_ADMIN \| SECURITY_EVENT_MANAGE` | `POST /api/security-events/{id}/false-positive` **NOW INTEGRATED** in `AdminDashboard.tsx:338`; arbitrary `PATCH /{id}/status` & detail fetch remain backend-only |
 
 ### 4.2 Entirely Unintegrated Backend Controllers (`34` Methods across `7` Controllers)
 | Controller | Base Path | Methods | Backend `@PreAuthorize` Highlights | Gap Description |
@@ -217,51 +229,61 @@
 
 ---
 
-## 5. Request & Response DTO Verification (`frontend/src/types/index.ts` vs Java DTOs)
+## 5. Request & Response DTO Verification (`frontend/src/types/index.ts` vs Java DTOs — Reconciled Dec 15)
 
-| TypeScript Interface (`types/index.ts`) | Backend DTO | Status | Exact Discrepancies |
+| TypeScript Interface (`types/index.ts`) | Backend DTO | Reconciled Status | Verified Notes |
 | --- | --- | --- | --- |
-| `Department` (`line 46`) | `DepartmentResponseDTO` | **Mismatch** | TS declares `active?: boolean`, which does not exist in `DepartmentResponseDTO` (`id, name, managerId, managerName`) |
-| `LeaveBalance` (`lines 120-122`) | `LeaveBalanceResponseDTO` | **Mismatch** | TS includes phantom legacy aliases `totalDays`, `usedDays`, `availableDays`; backend only emits `id, employee, leaveType, year, total, used, available` |
-| `LeaveRequest` (`lines 151-158`) | `LeaveResponseDTO` | **Mismatch** | TS declares phantom legacy fields `days`, `createdAt`, `updatedAt`; backend only emits `requestedDays` and `appliedAt` (plus approval metadata & `signoffs`) |
-| `CreateLeaveRequestDTO` (`lines 169-174`) | `LeaveRequestDTO` | **Incomplete** | Missing optional `employeeId?: number` and `requiresDualApproval?: boolean` accepted by `POST /api/leave-requests` |
-| `OverlapCheckResponse` (`lines 176-179`) | `OverlapCheckResponseDTO` | **Incomplete** | Missing `conflictingRequests?: LeaveRequest[]` returned by `GET /api/leave-requests/check-overlap` |
-| `User` (`lines 15-24`) | `UserResponseDTO` | **Incomplete / Duplicated** | Omits `failedLoginAttempts` & `lockExpiresAt`; `UserAccount` (`lines 214-225`) duplicates user structure instead of extending cleanly |
+| `Department` (`line 46`) | `DepartmentResponseDTO` | **Optional Alias Retained** | TS keeps optional `active?: boolean` fallback (`DepartmentResponseDTO` emits `id, name, managerId, managerName`) |
+| `LeaveBalance` (`lines 120-122`) | `LeaveBalanceResponseDTO` | **Optional Aliases Retained** | Canonical `total`, `used`, `available` used primarily; optional legacy aliases `totalDays`, `usedDays`, `availableDays` retained safely |
+| `LeaveRequest` (`lines 151-158`) | `LeaveResponseDTO` | **Optional Aliases Retained** | Canonical `requestedDays`, `appliedAt`, approval fields, and `signoffs` used cleanly alongside optional aliases `days`, `createdAt`, `updatedAt` |
+| `CreateLeaveRequestDTO` (`lines 169-176`) | `LeaveRequestDTO` | **RESOLVED** | Now includes optional `employeeId?: number` and `requiresDualApproval?: boolean` |
+| `OverlapCheckResponse` (`lines 178-182`) | `OverlapCheckResponseDTO` | **RESOLVED** | Now includes `conflictingRequests?: LeaveRequest[]` |
+| `User` & `UserAccount` (`lines 15-24`, `217-228`) | `UserResponseDTO` | **RESOLVED** | `UserAccount` matches `/api/users` (`accountNonLocked`, `failedLoginAttempts`, `lockExpiresAt`, `lastLoginAt`, `lastLoginIp`, `loginCount`); `/auth/login` uses lean `User` |
 | `SecurityEventEntry` (`lines 256-273`) | `SecurityEventResponseDTO` | **Verified Match** | Both declare both `userEmail` and `email` along with severity, status, threatScore, resolution fields |
-| `AuditLogEntry` | `AuditLogResponseDTO` | **Verify / Watch** | Backend uses `userEmail` (verified in `AuditLogResponseDTO.java:9`), not `actorEmail` |
-| `EmployeeResponseDTO` vs `Employee` | `EmployeeResponseDTO` | **Structural Gap** | Backend `EmployeeResponseDTO` omits `roles` (`UserResponseDTO` holds roles); causes `EmployeeDetailModal.tsx` to fail to show an employee's current role |
+| `AuditLogEntry` | `AuditLogResponseDTO` | **Verified Match** | Backend `AuditLogResponseDTO.java:9` confirmed to emit `userEmail` |
+| `EmployeeResponseDTO` vs `EmployeeDetailModal` | `EmployeeResponseDTO` | **Workaround Applied** | Backend `EmployeeResponseDTO` still omits `roles`; `EmployeeDetailModal.tsx:144-169` resolves linked account roles from `/api/users` *(Note: `GET /api/employees` HTTP responses expose raw `salary`/`phone` due to `BE-SEC-002`)* |
 
 ---
 
-## 6. Categorized Defect Register
+## 6. Categorized Defect Register (Dec 3 Baseline Reconciled as of Dec 15, 2026)
 
-| ID | Severity | Location | Defect Description | Recommended Fix |
+### 6.1 Original Dec 3 Frontend & Environment Defects (`ENV` / `RBAC` / `FUNC` / `AUTH` / `CODE`)
+
+| ID | Severity | Location | Defect Description | Dec 15 Status & Verification Link |
 | --- | --- | --- | --- | --- |
-| **ENV-01** | **Critical** | `SecurityConfig.java:90-95` | `corsConfigurationSource()` hardcodes only `http(s)://localhost:[*]` and `http(s)://127.0.0.1:[*]`. Cross-origin production domains (or LAN dev testing via `vite --host`) fail CORS preflight (`403`). | Externalize `app.cors.allowed-origins` from env (`ALLOWED_ORIGINS`) or serve frontend same-origin via Nginx reverse proxy. |
-| **ENV-02** | **Critical** | `Dockerfile`, `docker-compose.yml` | Container stack deploys only `db` (PostgreSQL) and `app` (Spring Boot); `src/main/resources/static` only contains `.gitkeep`. There is no frontend container or reverse proxy building/serving `frontend/dist`. | Add a dedicated multi-stage Nginx `frontend` service in `docker-compose.yml` (proxying `/api` to `app:8080` and serving static `dist/`) or bundle built assets. |
-| **ENV-03** | **High** | `SecurityConfig.java:119`, `frontend/index.html:9-11` | Backend CSP sets `font-src 'self'`, whereas `frontend/index.html` loads Google Fonts from `https://fonts.googleapis.com` and `https://fonts.gstatic.com`. Fonts will be blocked when served under backend/matched CSP headers. | Self-host `Playfair Display` / `Inter` / `Cinzel` woff2 assets or allow Google Font origins in edge/backend CSP. |
-| **RBAC-01** | **High** | `frontend/src/routes/AppRoutes.tsx:121-150`, `Sidebar.tsx:48`, `EmployeeDetailModal.tsx:64`, Liquibase `021` & `022` | `SECURITY_OFFICER` is seeded in backend Liquibase with `ADMIN_VIEW`, `AUDIT_LOG_VIEW`, `SECURITY_EVENT_MANAGE`, and `USER_LOCK_MANAGE` and can be assigned in UI, yet `/admin`, `/admin/roles-permissions`, `/profile`, and `/apply-leave` block `SECURITY_OFFICER` with `/unauthorized`. | Grant `SECURITY_OFFICER` access to `/profile` and Security/User-Lock views (or decouple Security Ops route from `LEAVE_*`/`EMPLOYEE_*` HR widgets that `SECURITY_OFFICER` lacks permissions for). |
-| **RBAC-02** | **High** | `AppRoutes.tsx:111-113`, `OrgHierarchy.tsx:53-54`, Liquibase `014` | `/hierarchy` allows `EMPLOYEE`, yet unconditionally invokes `GET /api/departments` and `GET /api/departments/hierarchy` requiring `DEPARTMENT_VIEW` (plain `EMPLOYEE` lacks `DEPARTMENT_VIEW`, triggering `403`). | Either guard `/hierarchy` department calls by role/permission (falling back to `/api/employees/me/hierarchy` for `EMPLOYEE`) or restrict `/hierarchy` to roles holding `DEPARTMENT_VIEW`. |
-| **RBAC-03** | **Medium** | `AppRoutes.tsx:46-66`, Liquibase `014` | A pure `MANAGER`-only account (without composite `EMPLOYEE` role) can enter `/apply-leave` (`allowedRoles` includes `MANAGER`), but Liquibase `014` only grants `LEAVE_CREATE` and `LEAVE_CANCEL` to `ADMIN`, `HR`, `EMPLOYEE`. | Keep composite `MANAGER + EMPLOYEE` assignment or align route/button checks to actual permission claims. |
-| **RBAC-04** | **Medium** | `EmployeeDetailModal.tsx:87,567` | Because `EmployeeResponseDTO` excludes user roles, `selectedRole` hardcodes `'EMPLOYEE'` as initial value instead of displaying the target employee's real role; no self-demotion guard exists. | Fetch linked user roles or return `roles` on `EmployeeResponseDTO` / admin user map; prevent admin self-role-overwrite accidentally. |
-| **FUNC-01** | **High** | `ApplyLeave.tsx:79-90,122-129` | Balance quota query fetches only `year=currentYear`. Selecting a `startDate` in `currentYear + 1` compares next year's request against this year's quota (`exceedsBalance`). | Re-fetch `/api/leave-balances/me?year=<selectedStartYear>` whenever `startDate` year changes. |
-| **FUNC-02** | **High** | `LeaveApprovals.tsx:109-113,136-139` | Organization approval queue hardcodes `page=0, size=100` on `GET /api/leave-requests` and paginates/filters client-side, silently truncating records beyond 100. `useEffect` at lines 136–139 has `[]` deps. | Use server-side `status`, `startDate`, `endDate`, `departmentId`, `leaveTypeId`, and `Pageable` params; fix `useEffect` dependency array. |
-| **FUNC-03** | **High** | `ManagerDashboard.tsx:223`, `LeaveApprovals.tsx:549`, `TeamLeaveDetailModal.tsx:110` | On `PARTIALLY_APPROVED` dual-approval leaves, `isActionable` only checks `PENDING` / `PARTIALLY_APPROVED` and keeps approve/reject enabled even if the caller's role stage (`managerApprovalStatus` or `hrApprovalStatus`) is already `APPROVED`, causing `400 Bad Request` on click. | Disable decision buttons when the active role's sign-off stage is already completed and show stage badge status. |
-| **FUNC-04** | **Medium** | `Dashboard.tsx:84-87,134,153-163,863` | Dashboard fetches only `page=0&size=10` for `/api/leave-requests/me` yet renders totals as complete metrics; counts/cancels only `PENDING` (ignoring `PARTIALLY_APPROVED`); date diff parses `'YYYY-MM-DD'` as UTC via `new Date(dateStr)` before `.setHours(0,0,0,0)` and compares against UTC `toISOString().split('T')[0]`. | Parse `YYYY-MM-DD` as local date without UTC shift; include `PARTIALLY_APPROVED` cleanly; display paginated footnote or dedicated summary counts. |
-| **FUNC-05** | **Medium** | `MyLeaves.tsx:129-147,217-278,582,819` | Duplicates `getStatusChip()` (omits `PARTIALLY_APPROVED` styling & filter tab); blocks cancelling `PARTIALLY_APPROVED`; `searchQuery` filters only the 10 rows of the current server page while `TablePagination` displays global `totalElements`. | Reuse `<LeaveStatusChip>`, add `PARTIALLY_APPROVED` filter + cancel support, and handle search/count consistently. |
-| **FUNC-06** | **Medium** | `EmployeeManagement.tsx:126`, `DepartmentManagement.tsx:135`, `OrgHierarchy.tsx:55`, `LeaveBalanceManagement.tsx:113` | Manager/employee selector dropdowns hardcode `GET /api/employees?page=0&size=200`. Organizations exceeding 200 employees truncate picker options and silently omit staff. | Replace bounded `size=200` pre-fetch with server-backed search autocomplete (`?search=`) or paginated fetching. |
-| **FUNC-07** | **Medium** | `ManagerDashboard.tsx:121`, `DepartmentManagement.tsx:132`, `OrgHierarchy.tsx`, `AdminDashboard.tsx:161-188` | Auxiliary API fetches swallow errors silently via `.catch(() => ({ data: ... }))`, hiding permission failures (`403`) or outages as empty UI tables. | Surface non-fatal warning banners when sub-panels fail to load instead of indistinguishable empty states. |
-| **AUTH-01** | **Low / Medium** | `Login.tsx:50`, `api/client.ts:171-174` | `Login.tsx` redirects to `location.state?.from?.pathname`, discarding query parameters and hash from protected deep links; `client.ts` `isAuthRoute` skips `/login, /register, /refresh` but not `/logout`. | Preserve `pathname + search + hash` in post-login redirect and include `/api/auth/logout` in `isAuthRoute`. |
-| **CODE-01** | **Low** | `InitializeBalancesDialog.tsx:70`, `RolesPermissions.tsx:682` | `setScope(defaultEmployeeId ? 'SINGLE' : 'SINGLE')` has identical ternary branches; `RolesPermissions.tsx:682` renders literal `{id}` string notation inside prose. | Simplify initialization default logic (`'SINGLE'`) and replace literal placeholder phrasing. |
+| **ENV-01** | Critical | `SecurityConfig.java`, `frontend/nginx.conf` | `corsConfigurationSource()` only allows `localhost`/`127.0.0.1` patterns; separate cross-origin prod hosts would fail CORS unless proxied. | **MITIGATED IN COMPOSE** (`docker-compose.yml` + `frontend/nginx.conf` + `resolveApiBaseUrl()` serve same-origin `/api/*` in CI Run [`49326724802`](https://github.com/desireddymohithreddy0925/LEAVE-MANAGEMENT-SYSTEM/actions/runs/49326724802); separate CDN origins remain documented in `KI-006`) |
+| **ENV-02** | Critical | `frontend/Dockerfile`, `docker-compose.yml` | Original Compose stack deployed only `db` and `app`, with no containerized frontend serving `frontend/dist`. | **RESOLVED** (`lms-frontend` Nginx service added to `docker-compose.yml` and verified in CI `docker-compose-e2e`) |
+| **ENV-03** | High | `SecurityConfig.java`, `frontend/index.html` | Backend CSP specifies `font-src 'self'`, while `index.html` links Google Fonts (`fonts.googleapis.com` / `fonts.gstatic.com`). | **MITIGATED ON NGINX / OPEN FOR EDGE CSP** (`lms-frontend` serves static assets without backend font-src clash; Option B static hosting must allow font origins or self-host per `KI-006`) |
+| **RBAC-01** | High | `AppRoutes.tsx`, `Sidebar.tsx`, `AdminDashboard.tsx`, `RolesPermissions.tsx` | `SECURITY_OFFICER` blocked from `/admin`, `/admin/roles-permissions`, and `/profile`. | **RESOLVED** (`AppRoutes.tsx`, `Sidebar.tsx`, `RoleNavigation.test.tsx` `11/11`, live E2E) |
+| **RBAC-02** | High | `OrgHierarchy.tsx:28-50` | `EMPLOYEE` opening `/hierarchy` previously triggered `403` on `/api/departments` and `/hierarchy`. | **RESOLVED** (`canViewOrgTree = hasAnyRole(['ADMIN', 'HR', 'MANAGER'])` skips dept API calls for `EMPLOYEE`) |
+| **RBAC-03** | Medium | `AppRoutes.tsx`, Liquibase `014` | Single-role `MANAGER` lacks `LEAVE_CREATE`, `LEAVE_CANCEL`, `LEAVE_VIEW_SELF`, `LEAVE_BALANCE_VIEW` in Liquibase `014`. | **MITIGATED / KNOWN CONSTRAINT (`BE-CON-001`)** (`Dashboard.tsx` & frontend handle `403`; managers needing self-service require composite `MANAGER` + `EMPLOYEE` roles) |
+| **RBAC-04** | Medium | `EmployeeDetailModal.tsx:144-169` | Role dropdown previously defaulted to `'EMPLOYEE'` and lacked self-role-overwrite guard. | **RESOLVED** (Resolves linked role from `/api/users` and blocks self-role-overwrite; verified in `ADMIN_WORKFLOW_TEST_REPORT.md`) |
+| **FUNC-01** | High | `ApplyLeave.tsx:84-90` | Quota preview previously checked `currentYear` balance only for next-year leave dates. | **RESOLVED** (Re-queries `/api/leave-balances/me?year=<selectedStartYear>`; `ApplyLeave.test.tsx` `8/8`) |
+| **FUNC-02** | High | `LeaveApprovals.tsx:104-170` | HR/Admin queue previously hardcoded `page=0, size=100` with `[]` `useEffect` deps and client-only status filters. | **PARTIALLY RESOLVED** (`useEffect` now tracks `[useOrganizationQueue, activeTab, selectedYear, showSuccess]` and delegates status/year parameters, though per-bucket requests still query `size: 100`) |
+| **FUNC-03** | High | `ManagerDashboard.tsx`, `LeaveApprovals.tsx`, `TeamLeaveDetailModal.tsx` | Stage 1/2 buttons previously enabled duplicate clicks on `PARTIALLY_APPROVED` leaves. | **RESOLVED** (Stage completion lockouts & self-request segregation verified in `ApprovalAndCancellation.test.tsx` `6/6`) |
+| **FUNC-04** | Medium | `Dashboard.tsx:89,140,150,163` | Dashboard previously fetched `size=10`, ignored `PARTIALLY_APPROVED`, and used UTC `new Date(dateStr)` diffing. | **RESOLVED** (`size=50`, includes `PARTIALLY_APPROVED`, uses `getLocalIsoDate()` & ``T00:00:00`` local parsing) |
+| **FUNC-05** | Medium | `MyLeaves.tsx:53-105` | Previously duplicated status chip, omitted `PARTIALLY_APPROVED` filter/cancel, and mixed page filter with `totalElements`. | **RESOLVED** (`LeaveStatusChip`, `PARTIALLY_APPROVED` cancel/filter, and status/year server query params verified in `ApprovalAndCancellation.test.tsx` & `ApiIntegrationAndErrorHandling.test.tsx`) |
+| **FUNC-06** | Medium | `organizationUtils.ts:257-285` | Employee/manager selector dropdowns previously truncated at `size=200`. | **RESOLVED** (`fetchAllEmployeesDirectory()` paginates through all pages of `/api/employees`) |
+| **FUNC-07** | Medium | `AdminDashboard.tsx`, `ManagerDashboard.tsx`, `DepartmentManagement.tsx`, `OrgHierarchy.tsx` | Auxiliary fetches previously swallowed errors silently. | **RESOLVED** (Non-fatal `safeFetch` / warning banners surface failed telemetry/directory calls cleanly) |
+| **AUTH-01** | Low/Med | `Login.tsx:52-57`, `api/client.ts:211-214` | Redirect dropped query/hash on deep links; `isAuthRoute` omitted `/api/auth/logout`. | **RESOLVED** (Preserves `pathname + search + hash`; excludes `/api/auth/logout` in `apiClient.ts`) |
+| **CODE-01** | Low | `InitializeBalancesDialog.tsx`, `RolesPermissions.tsx` | Redundant ternary branch & literal `"{id}"` text note. | **RESOLVED** (Fixed and verified in `ADMIN_WORKFLOW_TEST_REPORT.md`) |
+
+### 6.2 Open High Backend Defects Surfaced Post-Dec-3 (Queued for Phase 14 Days 2+)
+
+| Defect ID | Severity | Location | Verified Issue | Mitigation / Reference |
+| --- | --- | --- | --- | --- |
+| **BE-SEC-001** | **High** | `EmployeeService.java:83` | `POST /api/employees` sets literal plaintext `"ChangeMe123!"` without `PasswordEncoder.encode(...)`. | New employees cannot log in until password reset or `/api/auth/register`. Logged in [`ADMIN_WORKFLOW_TEST_REPORT.md`](./ADMIN_WORKFLOW_TEST_REPORT.md) & [`KNOWN_ISSUES_AND_RISK_REGISTER.md`](../KNOWN_ISSUES_AND_RISK_REGISTER.md). |
+| **BE-SEC-002** | **High** | `SensitiveData.java:3-14`, `SensitiveDataSerializer.java:3-18` | Jackson 2 `@JsonSerialize` is ignored by Spring Boot `4.1.0` Jackson 3 HTTP converter, returning unmasked `salary` & `phone` in live JSON responses. | Frontend UI masks non-Admin display (`EmployeeManagement.tsx`, `EmployeeDetailModal.tsx`); server fix queued in Phase 14 ([`MANAGER_HR_WORKFLOW_TEST_REPORT.md`](./MANAGER_HR_WORKFLOW_TEST_REPORT.md)). |
+| **BE-BUG-001** | **High** | `EmployeeService.java:224-231`, `User.java:51-52` | `DELETE /api/employees/{id}` returns `200 OK` without deleting PostgreSQL row (`@OneToOne(cascade = CascadeType.ALL)` retains managed child). | Soft-deactivate via `PATCH /api/employees/{id}/status?status=INACTIVE` works; cascade/soft-delete alignment queued for Phase 14. |
 
 ---
 
-## 7. Development & Production Environment Verification
+## 7. Development & Production Environment Verification (Reconciled Dec 15)
 
-| Aspect | Development Setup | Production Setup | Audit Status |
+| Aspect | Development Setup | Production Setup | Reconciled Status |
 | --- | --- | --- | --- |
-| **API Base URL** | `frontend/.env` & `.env.example` set `VITE_API_BASE_URL=http://localhost:8080`; fallback in `client.ts` is `'http://localhost:8080'` | Must pass build-time `VITE_API_BASE_URL` before `npm run build` (Vite bakes `import.meta.env.*` statically into `dist/`) | **Warning**: No `.env.production` template; static build-time injection not documented in root `docker-compose.yml` |
-| **Dev Server & Proxy** | `vite.config.ts` sets `port: 5173`, `host: true`, no `server.proxy` | `frontend/README.md` previously implied `npm run preview` (`4173`) | **Corrected in README**: `host: true` causes LAN access (`192.168.x.x`) to fail CORS; `vite preview` is unsuitable for production |
-| **Spring CORS Policy** | `SecurityConfig.java:90-95` permits `http(s)://localhost:[*]` and `http(s)://127.0.0.1:[*]` with `allowCredentials(true)` | Identical hardcoded `localhost`/`127.0.0.1` patterns across all profiles (`application-prod.yml` adds no CORS overrides) | **Blocker for Cross-Origin Prod** unless fronted by same-origin reverse proxy or env-configured `allowedOriginPatterns` |
-| **Security Headers & CSP** | Spring `SecurityConfig.java:119` sets `font-src 'self'`, `script-src 'self'`, `frame-ancestors 'none'` | `frontend/index.html` fetches external stylesheets/fonts from `fonts.googleapis.com` & `fonts.gstatic.com` | **Conflict**: Blocked if served with backend CSP headers unless fonts are self-hosted or CSP updated |
-| **Containerization / Serving** | Local Vite dev (`5173`) + Spring Boot (`8080`) + Postgres (`5432` via `.env.dev.example`) | `Dockerfile` & `docker-compose.yml` only build backend JAR + Postgres (`app` & `db`); `src/main/resources/static/` has only `.gitkeep` | **Missing Frontend Deployment Pipeline** |
+| **API Base URL** | `frontend/.env` / `.env.example` sets `VITE_API_BASE_URL=http://localhost:8080` | `frontend/.env.production.example` & Docker build pass `VITE_API_BASE_URL=/`; `resolveApiBaseUrl()` outputs `""` when `PROD === true` or `/`, and `verify:build` enforces zero `localhost:8080` leaks | **VERIFIED** (`apiClient.test.ts` `10/10`, CI [`frontend-tests`](https://github.com/desireddymohithreddy0925/LEAVE-MANAGEMENT-SYSTEM/actions/runs/49326724802/job/151784488750)) |
+| **Dev Server & Proxy** | `vite.config.ts` proxies `/api` & `/actuator` to `VITE_DEV_PROXY_TARGET` (default `http://localhost:8080`) on `:5173` (`dev`) and `:4173` (`preview`) | Unprivileged Nginx (`nginxinc/nginx-unprivileged:1.27-alpine`, `frontend/nginx.conf`) proxies `/api/*` & `/actuator/health` -> `http://app:8080` and serves SPA with `try_files` | **VERIFIED** (CI [`docker-compose-e2e`](https://github.com/desireddymohithreddy0925/LEAVE-MANAGEMENT-SYSTEM/actions/runs/49326724802/job/151789866634)) |
+| **Spring CORS Policy** | `SecurityConfig.java` allows `http(s)://localhost:[*]` & `http(s)://127.0.0.1:[*]` with `allowCredentials(true)` | Same-origin Nginx deployment removes cross-origin CORS calls; separate CDN origins (`Option B`) must whitelist HTTPS frontend origin in `SecurityConfig.java` | **MITIGATED / DOCUMENTED** (`DEPLOYMENT_CICD_GUIDE.md`, `KI-006`) |
+| **Security Headers & CSP** | Direct backend responses include `font-src 'self'`; local Vite serves fonts directly | Nginx frontend serves SPA assets directly without colliding with backend `font-src 'self'`; Option B static hosting must whitelist `fonts.googleapis.com` / `fonts.gstatic.com` or self-host | **MITIGATED / DOCUMENTED** (`KI-006`) |
+| **Containerization & CI/CD** | Local `vite` + Spring Boot `test`/`dev` + PostgreSQL | Root `docker-compose.yml` runs `db` + `app` + `frontend`; `.github/workflows/ci.yml` executes 6 automated pipeline jobs cleanly (`49326724802`) | **VERIFIED IN CI** ([`49326724802`](https://github.com/desireddymohithreddy0925/LEAVE-MANAGEMENT-SYSTEM/actions/runs/49326724802)) |

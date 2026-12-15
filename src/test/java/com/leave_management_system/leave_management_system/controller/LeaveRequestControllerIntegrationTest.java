@@ -112,14 +112,6 @@ public class LeaveRequestControllerIntegrationTest {
         return JsonPath.parse(result.getResponse().getContentAsString()).read("$.id", Long.class);
     }
 
-    private void createLeaveBalance(Long empId, Long typeId) throws Exception {
-        LeaveBalanceRequestDTO dto = new LeaveBalanceRequestDTO();
-        dto.setEmployeeId(empId);
-        dto.setLeaveTypeId(typeId);
-        dto.setAvailable(20);
-        mockMvc.perform(post("/api/leave-balances").contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(dto)));
-    }
-
     private void createLeaveBalanceWithDays(Long empId, Long typeId, int year, int totalDays) throws Exception {
         LeaveBalanceRequestDTO dto = new LeaveBalanceRequestDTO();
         dto.setEmployeeId(empId);
@@ -192,9 +184,8 @@ public class LeaveRequestControllerIntegrationTest {
     void fullLeaveRequestWorkflow_Success() throws Exception {
         Long empId = createEmployee();
         Long typeId = createLeaveType();
-        createLeaveBalance(empId, typeId);
-
         LocalDate[] range = getSafeWeekdayRange(10, 3);
+        createLeaveBalanceWithDays(empId, typeId, range[0].getYear(), 20);
         LeaveRequestDTO dto = new LeaveRequestDTO();
         dto.setEmployeeId(empId);
         dto.setLeaveTypeId(typeId);

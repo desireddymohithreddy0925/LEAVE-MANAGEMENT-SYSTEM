@@ -98,15 +98,15 @@ All REST endpoints return standardized JSON payloads. Interactive OpenAPI docume
 ### 3.2 Employees, Profiles & Managers (`/api/employees`, `/api/managers`)
 | Method | Endpoint | Authority | Description |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/employees` | `EMPLOYEE_VIEW` | Paginated employee directory with optional `?search=` filter. |
-| `POST` | `/api/employees` | `EMPLOYEE_CREATE` | Provision a new employee and assign initial department. |
+| `GET` | `/api/employees` | `EMPLOYEE_VIEW` | Paginated employee directory with optional `?search=` filter *(note `BE-SEC-002`: Jackson 2 `@SensitiveData` currently bypassed by Spring Boot `4.1.0` Jackson 3 HTTP converter — masked UI-side only; Phase 14 fix queued)*. |
+| `POST` | `/api/employees` | `EMPLOYEE_CREATE` | Provision a new employee and assign initial department *(note `BE-SEC-001`: `EmployeeService.java:83` currently sets literal `"ChangeMe123!"` without encoding; Phase 14 fix queued)*. |
 | `GET` | `/api/employees/{id}` | Scoped (`EMPLOYEE_VIEW` / manager / self) | Inspect specific employee record. |
 | `PUT` | `/api/employees/{id}` | `EMPLOYEE_UPDATE` | Update full administrative employee profile/salary/department. |
 | `PATCH` | `/api/employees/{id}/status` | `EMPLOYEE_UPDATE` | Toggle employee status (`?status=ACTIVE\|INACTIVE`). |
 | `PUT` | `/api/employees/{id}/department` | `EMPLOYEE_UPDATE` | Transfer employee department (`?departmentId=...`). |
 | `PATCH` | `/api/employees/{id}/manager` | `EMPLOYEE_UPDATE` | Assign reporting manager (`?managerId=...`, cycle-checked). |
 | `PATCH` | `/api/employees/{id}/role` | `ROLE_PERMISSION_MANAGE` | Change employee role (`?roleName=ADMIN\|HR\|MANAGER\|EMPLOYEE\|SECURITY_OFFICER`). |
-| `DELETE` | `/api/employees/{id}` | `EMPLOYEE_DEACTIVATE` | Delete employee record (blocked cleanly when referenced by history). |
+| `DELETE` | `/api/employees/{id}` | `EMPLOYEE_DEACTIVATE` | Delete employee endpoint *(note `BE-BUG-001`: currently returns `200` without deleting row due to `User.java:51-52` `CascadeType.ALL`; use `PATCH /api/employees/{id}/status?status=INACTIVE` until Phase 14 fix)*. |
 | `GET` | `/api/employees/me` | `isAuthenticated()` | Retrieve authenticated user's employee profile (`404` tolerated for non-employee system accounts). |
 | `PUT` | `/api/employees/me/profile` | `isAuthenticated()` | Update permitted self-service fields (`firstName`, `lastName`, `phone`). |
 | `PUT` | `/api/employees/me/password` | `isAuthenticated()` | Canonical password update endpoint used by `Profile.tsx` (also `POST /api/employees/me/change-password`). |

@@ -12,7 +12,7 @@ A full UI, responsiveness, keyboard-accessibility, and ARIA audit was conducted 
 
 | Verification Check | Result | Observed Evidence |
 | :--- | :--- | :--- |
-| Automated Vitest + RTL Test Suite (`npm --prefix frontend test`) | **PASS (70 / 70)** | `8` test files passed (`6` new UI/Responsive/A11y tests + `64` existing functional/API/auth tests), `0` failed, `0` skipped (`Duration 42.04s`). |
+| Automated Vitest + RTL Test Suite (`npm --prefix frontend test`) | **PASS (`71 / 71` current; `70 / 70` at Dec 11 `4de4988` snapshot)** | Current `HEAD` runs `8` test files / **`71` passed**, `0` failed, `0` skipped (commit `742ac05` added `+1` `resolveApiBaseUrl()` test in `apiClient.test.ts` on top of the Dec 11 `70`-test run in [`48826135980`](https://github.com/desireddymohithreddy0925/LEAVE-MANAGEMENT-SYSTEM/actions/runs/48826135980); see [`FRONTEND_TEST_SUITE_REPORT.md`](./FRONTEND_TEST_SUITE_REPORT.md) and CI Run [`49326724802`](https://github.com/desireddymohithreddy0925/LEAVE-MANAGEMENT-SYSTEM/actions/runs/49326724802/job/151784488750)). |
 | TypeScript & Vite Production Build (`npm --prefix frontend run build`) | **PASS** | `tsc -b && vite build` exited with code `0`; `1157` modules transformed in `5.94s`. |
 | Static ARIA & Table-Wrapper Scan (`frontend/src/**/*.tsx`) | **PASS (0 issues)** | Verified `0` unlabeled `<IconButton>`s, `0` `<Dialog>`s missing `aria-labelledby`, `0` unwrapped `<Table>`s outside `<TableContainer>`, `0` unlabeled `<Select>`s, and `0` keyboard-inaccessible clickable `<Box>` elements. |
 | Live Chrome Browser Viewport Run (`http://127.0.0.1:5173/login`) | **BLOCKED (Host Chrome Config)** | Local Vite preview server started on `http://127.0.0.1:5173/`, but `browser` subagent could not attach via Chrome DevTools MCP (`ENOENT` opening `DevToolsActivePort` because `chrome://inspect/#remote-debugging` is disabled on the host browser). Viewport pixel overflow metrics (`scrollWidth <= clientWidth`), visual screenshots, and live browser Tab/focus rendering remain unverified in a live browser engine. |
@@ -60,11 +60,11 @@ Added unique `aria-labelledby` IDs on all `<Dialog>` components (with `component
 
 Executed `npm --prefix frontend test && npm --prefix frontend run build` cleanly after the final source edit:
 
-- **`npm --prefix frontend test` (`vitest run`):** **8 test files passed, 70 / 70 tests passed (`0` failed, `0` skipped):**
+- **`npm --prefix frontend test` (`vitest run`):** **8 test files passed, `71 / 71` current tests passed (`0` failed, `0` skipped)** *(was `70 / 70` at Dec 11 commit `4de4988` before commit `742ac05` added the 10th `resolveApiBaseUrl` unit test in `apiClient.test.ts`; synchronized in [`FRONTEND_TEST_SUITE_REPORT.md`](./FRONTEND_TEST_SUITE_REPORT.md) and verified in CI Run [`49326724802`](https://github.com/desireddymohithreddy0925/LEAVE-MANAGEMENT-SYSTEM/actions/runs/49326724802/job/151784488750)):*
   - [`UiResponsivenessAndAccessibility.test.tsx`](src/test/UiResponsivenessAndAccessibility.test.tsx): `6` passed — validates global theme focus/pagination/table styles, `#main-content` skip link + `Primary navigation` landmark + active `aria-current="page"`, mobile `375px` hamburger drawer open/close & navigation state transitions, keyboard `ButtonBase` header account menu (`Enter` open / `Escape` close), `<h1>` semantics (`PageHeader`, `Login`, `NotFound`, `Unauthorized`), dialog `aria-labelledby` titles & close button labels (`ApproveLeaveDialog`, `RejectLeaveDialog`, `TeamLeaveDetailModal`, `InitializeBalancesDialog`, `LeaveTypeFormDialog`), horizontal scroll `.MuiTableContainer-root` wrapping & row `aria-label`s (`MyLeaves`, `EmployeeManagement`), and keyboard cell/card selection (`TeamLeaveCalendar`, `RolesPermissions`).
   - [`ApiIntegrationAndErrorHandling.test.tsx`](src/test/ApiIntegrationAndErrorHandling.test.tsx): `19` passed
   - [`RoleNavigation.test.tsx`](src/test/RoleNavigation.test.tsx): `11` passed
-  - [`apiClient.test.ts`](src/test/apiClient.test.ts): `9` passed
+  - [`apiClient.test.ts`](src/test/apiClient.test.ts): `10` passed *(`9` on Dec 11 + `1` `resolveApiBaseUrl` test added in Dec 12 commit `742ac05`)*
   - [`ApplyLeave.test.tsx`](src/test/ApplyLeave.test.tsx): `8` passed
   - [`AuthContext.test.tsx`](src/test/AuthContext.test.tsx): `6` passed
   - [`ApprovalAndCancellation.test.tsx`](src/test/ApprovalAndCancellation.test.tsx): `6` passed

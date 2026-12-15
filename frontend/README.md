@@ -17,7 +17,7 @@ For the full endpoint-by-endpoint contract matrix, DTO schema verification, envi
 ### Core Client & Auth Design
 
 - **API Client (`src/api/client.ts`)**:
-  - Resolves base URL from `import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080'`.
+  - Resolves base URL via `resolveApiBaseUrl()` (`VITE_API_BASE_URL` trimmed, `/` or `""` -> `""` same-origin proxy path, `http://localhost:8080` default in dev only, never leaked into `dist/` when `import.meta.env.PROD === true`).
   - Injects `Authorization: Bearer <accessToken>` on outgoing requests.
   - Handles `401 Unauthorized` responses via a single-flight queue calling `POST /api/auth/refresh` (skipping `/api/auth/login`, `/api/auth/register`, and `/api/auth/refresh`), retrying queued requests once refreshed or purging session state cleanly on failure.
   - Supports backend idempotency (`IdempotencyFilter`), e.g. `ApplyLeave.tsx` attaches an `Idempotency-Key` header on `POST /api/leave-requests`.
@@ -45,7 +45,7 @@ For the full endpoint-by-endpoint contract matrix, DTO schema verification, envi
 | `/dashboard` | `Dashboard.tsx` | Authenticated users | `GET /api/leave-balances/me`, `GET /api/leave-requests/me?page=0&size=10`, `GET /api/leave-types?active=true`, `PUT /api/leave-requests/{id}/cancel` |
 | `/apply-leave` | `ApplyLeave.tsx` | `EMPLOYEE`, `MANAGER`, `HR`, `ADMIN` | `GET /api/leave-types?active=true`, `GET /api/leave-balances/me`, `GET /api/leave-requests/check-overlap`, `POST /api/leave-requests` (`Idempotency-Key`) |
 | `/my-leaves` | `MyLeaves.tsx` | `EMPLOYEE`, `MANAGER`, `HR`, `ADMIN` | `GET /api/leave-requests/me`, `GET /api/leave-requests/{id}`, `PUT /api/leave-requests/{id}/cancel` |
-| `/profile` | `Profile.tsx` | `EMPLOYEE`, `MANAGER`, `HR`, `ADMIN` | `GET /api/employees/me`, `PUT /api/employees/me/profile`, `PUT /api/employees/me/password`, `POST /api/auth/logout` |
+| `/profile` | `Profile.tsx` | `EMPLOYEE`, `MANAGER`, `HR`, `ADMIN`, `SECURITY_OFFICER` | `GET /api/employees/me`, `PUT /api/employees/me/profile`, `PUT /api/employees/me/password`, `POST /api/auth/logout` |
 
 > **Note**: Leave cancellation uses `PUT /api/leave-requests/{id}/cancel` (the backend also accepts `PATCH` and `POST`; there is **no** `DELETE /api/leave-requests/{id}` endpoint).
 
@@ -65,10 +65,10 @@ For the full endpoint-by-endpoint contract matrix, DTO schema verification, envi
 ### 5. Administration & Security Module
 | Route | Page / Components | Allowed Roles (Frontend Guard) | Backend APIs Used |
 | --- | --- | --- | --- |
-| `/admin` | `AdminDashboard.tsx` | `ADMIN` | `GET /api/employees`, `GET /api/departments`, `GET /api/leave-types`, `GET /api/leave-balances`, `GET /api/leave-requests`, `GET /api/security-events/summary`, `GET /api/security-events`, `GET /api/audit-logs`, `GET /api/audit-logs/authorization`, `GET /api/login-history`, `GET /api/users`, `POST /api/security-events/{id}/investigate`, `POST /api/security-events/{id}/resolve`, `PUT /api/users/{id}/unlock` |
+| `/admin` | `AdminDashboard.tsx` | `ADMIN`, `SECURITY_OFFICER` | `GET /api/employees`, `GET /api/departments`, `GET /api/leave-types`, `GET /api/leave-balances`, `GET /api/leave-requests`, `GET /api/security-events/summary`, `GET /api/security-events`, `GET /api/audit-logs`, `GET /api/audit-logs/authorization`, `GET /api/login-history`, `GET /api/users`, `POST /api/security-events/{id}/investigate`, `POST /api/security-events/{id}/resolve`, `POST /api/security-events/{id}/false-positive`, `PUT /api/users/{id}/unlock` |
 | `/admin/leave-types` | `LeaveTypeManagement.tsx`, `LeaveTypeFormDialog.tsx` | `ADMIN`, `HR` | `GET /api/leave-types`, `POST /api/leave-types`, `PUT /api/leave-types/{id}`, `PUT /api/leave-types/{id}/activate`, `PUT /api/leave-types/{id}/deactivate`, `DELETE /api/leave-types/{id}` |
 | `/admin/leave-balances` | `LeaveBalanceManagement.tsx`, `LeaveBalanceFormDialog.tsx`, `InitializeBalancesDialog.tsx`, `BalanceUtilizationBar.tsx` | `ADMIN`, `HR` | `GET /api/leave-balances`, `GET /api/leave-balances/employee/{employeeId}`, `POST /api/leave-balances`, `PUT /api/leave-balances/{id}`, `DELETE /api/leave-balances/{id}`, `POST /api/leave-balances/employee/{employeeId}/initialize`, `GET /api/employees`, `GET /api/departments`, `GET /api/departments/{id}/employees`, `GET /api/leave-types` |
-| `/admin/roles-permissions` | `RolesPermissions.tsx` | `ADMIN` | `GET /api/roles`, `GET /api/permissions`, `GET /api/roles/{roleId}/permissions`, `PUT /api/roles/{roleId}/permissions`, `GET /api/users`, `PUT /api/users/{id}/lock`, `PUT /api/users/{id}/unlock` |
+| `/admin/roles-permissions` | `RolesPermissions.tsx` | `ADMIN`, `SECURITY_OFFICER` | `GET /api/roles`, `GET /api/permissions`, `GET /api/roles/{roleId}/permissions`, `PUT /api/roles/{roleId}/permissions`, `GET /api/users`, `PUT /api/users/{id}/lock`, `PUT /api/users/{id}/unlock` |
 
 ---
 

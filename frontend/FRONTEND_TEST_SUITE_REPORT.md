@@ -1,7 +1,8 @@
 # Frontend Automated Test Suite Report
 
 **Runner & Tooling:** Vitest (`^2.1.9`), React Testing Library (`^16.3.3`), `@testing-library/jest-dom` (`^6.9.1`), `@testing-library/user-event` (`^14.6.14`), and `jsdom` (`^25.0.1`).  
-**Configuration:** [vite.config.ts](vite.config.ts), [tsconfig.json](tsconfig.json), [package.json](package.json), [setup.ts](src/test/setup.ts), [testUtils.tsx](src/test/testUtils.tsx).
+**Configuration:** [vite.config.ts](vite.config.ts), [tsconfig.json](tsconfig.json), [package.json](package.json), [setup.ts](src/test/setup.ts), [testUtils.tsx](src/test/testUtils.tsx).  
+**Synchronized Test Progression (Phase 14 Day 1):** `45` *(6 initial suites)* -> `64` *(`+19` in `ApiIntegrationAndErrorHandling.test.tsx`, commit `342508d`)* -> `70` *(`+6` in `UiResponsivenessAndAccessibility.test.tsx`, commit `4de4988`)* -> **`71`** *(`+1` `resolveApiBaseUrl()` case in `apiClient.test.ts`, commit `742ac05`)* — verified in CI Job [`151784488750`](https://github.com/desireddymohithreddy0925/LEAVE-MANAGEMENT-SYSTEM/actions/runs/49326724802/job/151784488750). *(Note: Frontend Vitest tests use mocked Axios adapters and cover client behavior only; open backend bugs `BE-SEC-001`, `BE-SEC-002`, and `BE-BUG-001` are tracked in [`KNOWN_ISSUES_AND_RISK_REGISTER.md`](../KNOWN_ISSUES_AND_RISK_REGISTER.md).)*
 
 ---
 

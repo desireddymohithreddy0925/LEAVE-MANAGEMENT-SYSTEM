@@ -3,9 +3,9 @@
 
 **Document Classification:** Production Security & Governance Dossier  
 **Release Target:** v1.0.0-RELEASE  
-**Audit Date:** November 21, 2026  
+**Original Audit Date:** November 21, 2026 *(Phase 11)* | **Phase 14 Day 1 Reconciliation:** December 15, 2026  
 **Auditor:** Antigravity Security Engineering  
-**Overall Security Rating:** 🟢 **A+ (Zero High/Critical Vulnerabilities — Full Zero-Trust Compliance)**
+**Overall Security Rating:** 🟡 **CONDITIONAL — `2` OPEN HIGH BACKEND SECURITY FINDINGS (`BE-SEC-001`, `BE-SEC-002`) QUEUED FOR PHASE 14 HARDENING** *(Nov 21 static rating was `A+` before live multi-role HTTP/E2E audits surfaced Jackson 3 PII serialization bypass & plaintext `"ChangeMe123!"` initialization)*
 
 ---
 
@@ -41,8 +41,9 @@ Audit Pillar                   Standard / Verification Metric                 St
 ## 2. Authentication & Credential Architecture
 
 ### 2.1 Password Storage & Validation
-- Passwords salted and hashed using Spring Security `BCryptPasswordEncoder`. Plaintext passwords are never logged or stored.
-- Password change endpoints (`POST /api/employees/me/password` and `POST /api/auth/change-password`) validate current password authenticity before accepting new passwords.
+- Passwords salted and hashed using Spring Security `BCryptPasswordEncoder` for `/api/auth/register`, `/api/employees/me/password`, and `/api/auth/change-password`. Plaintext passwords are never logged.
+- Password change endpoints (`PUT /api/employees/me/password`, deprecated `POST /api/employees/me/change-password`, and `POST /api/auth/change-password`) validate current password authenticity before accepting new passwords (`EmployeeController.java:95,110`).
+- **Open High Defect (`BE-SEC-001`)**: `POST /api/employees` (`EmployeeService.java:83`) currently assigns literal `"ChangeMe123!"` without `PasswordEncoder.encode(...)`; queued for Phase 14 remediation (`KNOWN_ISSUES_AND_RISK_REGISTER.md`).
 
 ### 2.2 Stateless Token Management
 - **Access Tokens**: Short-lived JWTs (15 minutes / 900,000 ms) signed with HMAC-SHA256 (`HS256`).
@@ -52,7 +53,7 @@ Audit Pillar                   Standard / Verification Metric                 St
 ### 2.3 Account Lockout Defense
 - Failed login attempts are tracked per user account.
 - Upon reaching the configured threshold (**5 consecutive failures**), the account is locked for **15 minutes**.
-- Administrative unlock (`PUT /api/employees/{id}/unlock`) provides immediate manual remediation for locked staff.
+- Administrative unlock (`PUT /api/users/{id}/unlock`) and lock (`PUT /api/users/{id}/lock`, `UserController.java:45,52`) provide immediate manual remediation and incident containment for staff accounts (`ADMIN`, `SECURITY_EVENT_MANAGE`, `USER_LOCK_MANAGE`).
 
 ### 2.4 Inactive User Instant Revocation
 - `JwtAuthenticationFilter` checks `userDetails.isEnabled()` on every incoming request.
@@ -65,13 +66,14 @@ Audit Pillar                   Standard / Verification Metric                 St
 The system implements a multi-tier authorization model:
 `User` $\to$ `Role` $\to$ `Permission` $\to$ `Data Scope` $\to$ `Access Decision`.
 
-### 3.1 Role Hierarchy & Permissions
-| Role Name | Scope & Authority | Core Granted Permissions |
+### 3.1 Role Hierarchy & Permissions (Verified Against Liquibase `014`, `021`, `022`)
+| Role Name | Scope & Authority | Seeded Granted Permissions |
 |---|---|---|
-| **`ROLE_ADMIN`** | Global System Administration | `EMPLOYEE_READ`, `EMPLOYEE_CREATE`, `EMPLOYEE_UPDATE`, `EMPLOYEE_DELETE`, `DEPARTMENT_MANAGE`, `LEAVE_TYPE_MANAGE`, `LEAVE_BALANCE_MANAGE`, `LEAVE_APPROVE`, `LEAVE_REJECT`, `AUDIT_VIEW`, `SYSTEM_CONFIG` |
-| **`ROLE_HR`** | Staff & Department Governance | `EMPLOYEE_READ`, `EMPLOYEE_CREATE`, `EMPLOYEE_UPDATE`, `DEPARTMENT_READ`, `LEAVE_BALANCE_MANAGE`, `LEAVE_TYPE_READ` |
-| **`ROLE_MANAGER`** | Department / Team Scoped | `EMPLOYEE_READ` (team scope), `DEPARTMENT_READ`, `TEAM_READ`, `LEAVE_APPROVE` (team scope), `LEAVE_REJECT` (team scope) |
-| **`ROLE_EMPLOYEE`**| Individual Self-Service | `LEAVE_APPLY`, `LEAVE_CANCEL` (own scope), `LEAVE_BALANCE_READ` (own scope), `PROFILE_UPDATE` (self scope) |
+| **`ROLE_ADMIN`** | Global System Administration | All `21` seeded permissions: `EMPLOYEE_VIEW`, `EMPLOYEE_CREATE`, `EMPLOYEE_UPDATE`, `EMPLOYEE_DEACTIVATE`, `DEPARTMENT_VIEW`, `DEPARTMENT_MANAGE`, `LEAVE_VIEW_SELF`, `LEAVE_VIEW_TEAM`, `LEAVE_VIEW_ALL`, `LEAVE_CREATE`, `LEAVE_APPROVE`, `LEAVE_REJECT`, `LEAVE_CANCEL`, `LEAVE_BALANCE_VIEW`, `LEAVE_BALANCE_MANAGE`, `LEAVE_TYPE_MANAGE`, `ROLE_PERMISSION_MANAGE`, plus `SECURITY_EVENT_MANAGE`, `AUDIT_LOG_VIEW`, `ADMIN_VIEW`, `USER_LOCK_MANAGE` |
+| **`ROLE_HR`** | Staff & Department Governance | `EMPLOYEE_VIEW`, `EMPLOYEE_CREATE`, `EMPLOYEE_UPDATE`, `EMPLOYEE_DEACTIVATE`, `DEPARTMENT_VIEW`, `DEPARTMENT_MANAGE`, `LEAVE_VIEW_ALL`, `LEAVE_CREATE`, `LEAVE_APPROVE`, `LEAVE_REJECT`, `LEAVE_CANCEL`, `LEAVE_BALANCE_VIEW`, `LEAVE_BALANCE_MANAGE`, `LEAVE_TYPE_MANAGE` |
+| **`ROLE_MANAGER`** | Department / Team Scoped | `EMPLOYEE_VIEW`, `DEPARTMENT_VIEW`, `LEAVE_VIEW_TEAM`, `LEAVE_APPROVE`, `LEAVE_REJECT` *(Note `BE-CON-001`: single-role `MANAGER` omits self-leave permissions; composite `MANAGER + EMPLOYEE` required for personal leave)* |
+| **`ROLE_EMPLOYEE`** | Individual Self-Service | `LEAVE_VIEW_SELF`, `LEAVE_CREATE`, `LEAVE_CANCEL`, `LEAVE_BALANCE_VIEW` |
+| **`ROLE_SECURITY_OFFICER`** | Security Telemetry & Lockouts | `ADMIN_VIEW`, `AUDIT_LOG_VIEW`, `SECURITY_EVENT_MANAGE`, `USER_LOCK_MANAGE` *(Liquibase `021` & `022`)* |
 
 ### 3.2 Vertical Privilege Escalation Protection
 Negative access tests in `DataAccessSecurityAuditIntegrationTest` explicitly verify:
@@ -83,7 +85,8 @@ Negative access tests in `DataAccessSecurityAuditIntegrationTest` explicitly ver
 - Employees cannot inspect another employee's profile by manipulating URL parameters (e.g., `GET /api/employees/{id}`); queries are bound to the principal in the `SecurityContext`.
 
 ### 3.4 Self-Service Scope Restrictions
-- Through `PUT /api/employees/me`, authenticated staff can modify strictly personal fields: `firstName`, `lastName`, and `phone`.
+- Through `PUT /api/employees/me/profile` (`EmployeeController.java:79`), authenticated staff can modify strictly personal fields: `firstName`, `lastName`, and `phone`.
+- **Open High PII Serialization Finding (`BE-SEC-002`)**: `@SensitiveData` (`SensitiveData.java:3-14`) uses Jackson 2 annotations ignored by Spring Boot `4.1.0` Jackson 3 HTTP message converters, returning raw `salary` and `phone` fields on live HTTP calls (`/api/employees`, `/api/managers/me/team`). UI views mask values client-side as interim mitigation until Phase 14 implements Jackson 3 `ValueSerializer` enforcement with live HTTP tests.
 - Attempts to alter security-critical attributes (`salary`, `departmentId`, `managerId`, `role`, `status`) via self-service endpoints are stripped or rejected with `403 Forbidden`.
 
 ---
@@ -135,9 +138,9 @@ Implemented via `ProductionSecurityValidator.java`, executing before HTTP listen
 
 ---
 
-## 7. Security Certification Sign-Off
+## 7. Security Certification Sign-Off (Reconciled Dec 15, 2026)
 
-- **Known Vulnerabilities**: None (0 CVEs)
-- **OWASP Top 10 Conformance**: Fully compliant
+- **Automated Dependency / Image Scan**: Container Trivy scan passing in CI Run [`49326724802`](https://github.com/desireddymohithreddy0925/LEAVE-MANAGEMENT-SYSTEM/actions/runs/49326724802/job/151788505255) (`6/6` jobs green on `cd25edc`)
+- **Open High Backend Security Defects**: **`2`** (`BE-SEC-001` plaintext employee creation password; `BE-SEC-002` Jackson 2 vs Jackson 3 `@SensitiveData` HTTP serialization bypass) — see [`KNOWN_ISSUES_AND_RISK_REGISTER.md`](KNOWN_ISSUES_AND_RISK_REGISTER.md)
 - **Security Lead Sign-Off**: Principal Security Architect  
-- **Verdict**: **APPROVED FOR PRODUCTION DEPLOYMENT**
+- **Verdict**: **🟡 CONDITIONAL — APPROVED FOR PHASE 14 HARDENING / HOLD PRODUCTION PROMOTION UNTIL `BE-SEC-001` & `BE-SEC-002` ARE FIXED AND REGRESSION-TESTED**

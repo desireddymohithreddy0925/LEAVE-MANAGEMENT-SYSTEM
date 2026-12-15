@@ -3,10 +3,14 @@
 
 **Document Classification:** Production Release Dossier / Formal Certification  
 **Release Target:** Production Cutover (v1.0.0-RELEASE)  
-**Certification Date:** November 21, 2026  
+**Certification Date:** November 21, 2026 *(Phase 11 Backend Baseline)* | **Phase 14 Day 1 Reconciliation:** December 15, 2026  
 **Auditor / Lead Engineer:** Antigravity Engineering Agent  
-**Repository Branch:** `main` | **Target Base Commit:** `dce449c61ed6487492a7c63f912ba553d691d01a`  
-**Certification Verdict:** 🟢 **UNCONDITIONAL GO FOR PRODUCTION DEPLOYMENT**
+**Repository Branch:** `main` | **Target Base Commit:** `dce449c` *(Phase 11)* -> `cd25edc` *(Latest `main`)*  
+**Historical Nov 21 Verdict (Phase 11 Backend Only):** 🟢 UNCONDITIONAL GO FOR PRODUCTION DEPLOYMENT  
+**Reconciled Full-Stack Verdict (Dec 15, 2026):** 🟡 **CONDITIONAL HOLD — REQUIRES PHASE 14 REMEDIATION FOR `3` OPEN HIGH BACKEND DEFECTS (`BE-SEC-001`, `BE-SEC-002`, `BE-BUG-001`)**
+
+> **Phase 14 Day 1 Reconciliation Notice (December 15, 2026):**  
+> This document preserves the historical **November 21, 2026 Phase 11 backend certification snapshot** (`dce449c`, Run `#72` `44765464390`, `5/5` jobs). Following full-stack frontend integration (Phases 12–13) and live multi-role HTTP audits, current `main` (`cd25edc`) passes **`6/6` CI jobs** in GitHub Actions Run [`49326724802`](https://github.com/desireddymohithreddy0925/LEAVE-MANAGEMENT-SYSTEM/actions/runs/49326724802) (`1,239` offline + `1` Docker-conditional Surefire skip / `1,240` full suite, `57` `@Tag("postgres")` tests, and `8` files / `71 / 71` Vitest tests), while **`3` Open High Backend Defects (`BE-SEC-001`, `BE-SEC-002`, `BE-BUG-001`)** have been added to [`KNOWN_ISSUES_AND_RISK_REGISTER.md`](KNOWN_ISSUES_AND_RISK_REGISTER.md) and must be fixed with regression tests during Phase 14 before final production deployment.
 
 ---
 
@@ -19,8 +23,8 @@ The Leave Management System (LMS) has successfully completed the rigorous **Phas
 |---|---|---|---|---|
 | **Full Test Suite (3 Runs)** | 1,240 unit, security, controller, and E2E tests | 100% Pass Rate across 3 runs | Run 1: 1240/1240, Run 2: 1240/1240, Run 3: 1240/1240 | 🟢 **PASS** |
 | **PostgreSQL Integration Suite** | 57 PostgreSQL live engine & recovery tests | 100% Pass Rate against Postgres 17/15 | 57/57 Passed (0 Failures, 0 Errors, 0 Skipped) | 🟢 **PASS** |
-| **GitHub Actions CI/CD** | 5 workflow jobs on `ubuntu-latest` | Clean pipeline completion | 5/5 Jobs Passed (Runs #69, #70, #71, #72 Green) | 🟢 **PASS** |
-| **Defect & Vulnerability Audit** | Static code, CVE scanning & access audit | 0 Critical / 0 High vulnerabilities | 0 Critical, 0 High, 0 Medium Unresolved Bugs | 🟢 **PASS** |
+| **GitHub Actions CI/CD** | 5 jobs (Nov 21) -> **6 jobs (Dec 15)** | Clean pipeline completion | Nov 21: `5/5` (`#69`–`#72`); **Current (`cd25edc`): `6/6` Green (Run [`49326724802`](https://github.com/desireddymohithreddy0925/LEAVE-MANAGEMENT-SYSTEM/actions/runs/49326724802))** | 🟢 **PASS** |
+| **Defect & Vulnerability Audit** | Static + Live HTTP + Frontend E2E | No unmitigated blockers | **Nov 21 Snapshot:** `0`; **Dec 15 Reconciled:** `0` High FE / **`3` Open High BE (`BE-SEC-001`, `BE-SEC-002`, `BE-BUG-001`)** | 🟡 **HOLD (Phase 14)** |
 | **Operational Hardening** | Dockerfile & Docker Compose | Non-root UID 10001, isolated network | Non-root `appuser`, `internal: true` DB network | 🟢 **PASS** |
 | **Zero-Trust Security** | `ProductionSecurityValidator` | Enforce $\ge 256$-bit secrets, reject defaults | Rejects weak/default passwords and keys | 🟢 **PASS** |
 | **Disaster Recovery** | 5-Pillar Rollback Safety Gate | 100% data fidelity on clean restore | All 5 Pillars Approved for Cutover | 🟢 **PASS** |
@@ -116,11 +120,12 @@ All four most recent commits on `main` have achieved consecutive green builds:
 
 A comprehensive audit was performed across known defects, code quality warnings, and threat attack surfaces:
 
-### 5.1 Defect Inventory
-- **Critical Severity Defects**: **0**
-- **High Severity Defects**: **0**
-- **Medium Severity Defects**: **0**
-- **Low Severity (Managed Operational Items)**: **1**
+### 5.1 Defect Inventory (Nov 21 Phase 11 Snapshot vs Dec 15 Reconciliation)
+- **Nov 21 Historical Backend Count**: Reported `0` Critical, `0` High, `0` Medium at `dce449c`.
+- **Dec 15 Reconciled Full-Stack Defect Count (`KNOWN_ISSUES_AND_RISK_REGISTER.md`)**:
+  - **Frontend Critical / High Defects**: **`0` Open** (`FE-001`..`FE-008` resolved)
+  - **Backend High Severity Defects**: **`3` Open** (`BE-SEC-001` plaintext `"ChangeMe123!"` init at `EmployeeService.java:83`; `BE-SEC-002` Jackson 2 `@SensitiveData` ignored by Spring Boot `4.1.0` Jackson 3 HTTP converter; `BE-BUG-001` `DELETE /api/employees/{id}` cascade retention at `User.java:51-52`)
+  - **Low / Managed Operational Items**: `KI-001`..`KI-009` (incl. macOS iCloud `* 2.*` duplicate artifact cleanup)
   * *Item*: Host macOS iCloud Drive background synchronization occasionally places duplicate conflict files (`* 2.class`) in build output directories if modified across devices.
   * *Resolution / Mitigation*: Added clean purge step `find target -name "* 2.*" -delete` to build scripts. Docker and CI runners are completely unaffected as they execute in clean isolated Linux environments.
 
@@ -189,13 +194,11 @@ All project architectural blueprints and API specifications have been synchroniz
 ========================================================================================
 FINAL PRODUCTION RELEASE RECOMMENDATION:
 ----------------------------------------------------------------------------------------
-   DECISION: 🟢 GO FOR PRODUCTION DEPLOYMENT (v1.0.0-RELEASE)
-   RATIONALE: All 8 operational release gates are fully verified.
-              The test suite exhibits 100% deterministic pass rates across H2
-              and live PostgreSQL.
-              Zero critical/high vulnerabilities exist.
-              Container and network security are hardened to enterprise standards.
-              Disaster recovery and rollback gates have been empirically validated.
+   DECISION: 🟡 CONDITIONAL HOLD PENDING PHASE 14 HARDENING (Historical Nov 21 Phase 11 Decision Was GO)
+   RATIONALE: All 6 current CI/CD pipeline jobs pass on cd25edc (Run 49326724802) and 0 High/Critical frontend
+              defects remain (71/71 Vitest passing). However, live full-stack E2E validation exposed 3 Open High
+              backend defects (BE-SEC-001, BE-SEC-002, BE-BUG-001) tracked in KNOWN_ISSUES_AND_RISK_REGISTER.md
+              that require code fixes and HTTP regression verification during Phase 14 before final cutover.
 ========================================================================================
 ```
 

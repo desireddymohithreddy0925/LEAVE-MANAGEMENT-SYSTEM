@@ -41,13 +41,14 @@
 
 ## 4. Verification Summary
 
-- **`npm --prefix frontend test`**: **7 test files passed, 64/64 tests passed** (`0` failed, `0` skipped):
+- **`npm --prefix frontend test`**: **Synchronized canonical suite: `8` test files passed, `71 / 71` tests passed** (`0` failed, `0` skipped — verified in CI Run [`49326724802`](https://github.com/desireddymohithreddy0925/LEAVE-MANAGEMENT-SYSTEM/actions/runs/49326724802/job/151784488750)). *(At the original Dec 10 commit `342508d`, `7` files / `64 / 64` tests ran; commit `4de4988` added `UiResponsivenessAndAccessibility.test.tsx` (`+6` -> `70`) and commit `742ac05` added `resolveApiBaseUrl` coverage in `apiClient.test.ts` (`+1` -> `71`).)*
   - [ApiIntegrationAndErrorHandling.test.tsx](src/test/ApiIntegrationAndErrorHandling.test.tsx): 19 passed
   - [RoleNavigation.test.tsx](src/test/RoleNavigation.test.tsx): 11 passed
-  - [apiClient.test.ts](src/test/apiClient.test.ts): 9 passed
+  - [apiClient.test.ts](src/test/apiClient.test.ts): 10 passed *(`9` on Dec 10 + `1` `resolveApiBaseUrl` case in `742ac05`)*
   - [ApplyLeave.test.tsx](src/test/ApplyLeave.test.tsx): 8 passed
   - [AuthContext.test.tsx](src/test/AuthContext.test.tsx): 6 passed
   - [ApprovalAndCancellation.test.tsx](src/test/ApprovalAndCancellation.test.tsx): 6 passed
+  - [UiResponsivenessAndAccessibility.test.tsx](src/test/UiResponsivenessAndAccessibility.test.tsx): 6 passed *(added Dec 11 in `4de4988`)*
   - [ProtectedRoute.test.tsx](src/test/ProtectedRoute.test.tsx): 5 passed
 - **`npm --prefix frontend run build`**: `tsc -b && vite build` passed (`✓ 1157 modules transformed.`).
 - **Live Spring Boot (`test` profile on `localhost:8080`) HTTP Checks:** Observed live status codes `200`, `201`, `400`, `401`, `403`, `404`, `409`, and `Idempotency-Replayed: true` matching frontend contracts. *(Interactive Chrome browser run was skipped because Chrome DevTools remote debugging `DevToolsActivePort` was not enabled on the host browser.)*

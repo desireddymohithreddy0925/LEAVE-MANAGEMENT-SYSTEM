@@ -3,9 +3,9 @@
 
 **Document Classification:** Full-Stack Risk & Defect Governance Dossier  
 **Release Target:** v1.0.0-RELEASE  
-**Updated Date:** December 13, 2026  
+**Updated Date:** December 15, 2026 *(Phase 14 Day 1 Reconciliation)*  
 **Auditor:** Full-Stack Engineering & Security Audit  
-**Overall Risk Status:** 🟡 **LOW / CONTROLLED (Zero P0/P1 Application Blockers; Host Chrome DevTools & Local Docker Daemon Deferred to CI / Host Config)**
+**Overall Risk Status:** 🟡 **CONDITIONAL HOLD / PHASE 14 HARDENING IN PROGRESS** (`0` Open Critical/High **Frontend** Defects; **`3` Open High Backend Security/Lifecycle Defects** `BE-SEC-001`, `BE-SEC-002`, `BE-BUG-001` Blocking Production Promotion Until Remediated)
 
 ---
 
@@ -17,15 +17,28 @@
 ├─────────────────┬───────────────┬───────────────┬───────────────────────────┤
 │ LIKELIHOOD      │ LOW IMPACT    │ MEDIUM IMPACT │ HIGH / CRITICAL IMPACT    │
 ├─────────────────┼───────────────┼───────────────┼───────────────────────────┤
-│ HIGH            │ Low Risk      │ Medium Risk   │ High Risk [NONE]          │
-│ MEDIUM          │ Low Risk      │ Low/Med Risk  │ High Risk [NONE]          │
-│ LOW             │ Negligible    │ Low Risk      │ Medium Risk [NONE]        │
+│ HIGH            │ KI-007,KI-009 │ Low/Med       │ [NONE]                    │
+│ MEDIUM          │ KI-002,KI-006 │ BE-CON-001    │ BE-SEC-001, BE-SEC-002,   │
+│                 │               │               │ BE-BUG-001 (3 OPEN HIGH)  │
+│ LOW             │ KI-001,KI-003 │ KI-004,KI-005 │ [NONE]                    │
 └─────────────────┴───────────────┴───────────────┴───────────────────────────┘
 ```
 
 ---
 
-## 2. Resolved Defect Inventory (Backend & Frontend)
+## 2. Defect Inventory (Backend & Frontend — Reconciled Dec 15, 2026)
+
+### 2.1 Open / Unresolved Defects Queue (`3` High Backend Open; `0` High Frontend Open)
+
+| Defect ID | Area | Description & Code Evidence | Severity | Status | Mitigation / Planned Fix |
+|:---:|---|---|---|:---:|---|
+| **BE-SEC-001** | Backend Provisioning | [`EmployeeService.java#L83`](src/main/java/com/leave_management_system/leave_management_system/service/EmployeeService.java#L83) assigns unhashed literal `user.setPassword("ChangeMe123!")` on `POST /api/employees` without `PasswordEncoder.encode(...)`; newly provisioned users fail BCrypt login until registered via `/api/auth/register` or reset cleanly. | **High (P1)** | **OPEN** | Logged in [`ADMIN_WORKFLOW_TEST_REPORT.md`](frontend/ADMIN_WORKFLOW_TEST_REPORT.md). **Phase 14 Fix:** Encode generated temporary password / enforce secure onboarding reset flow + add HTTP regression test. |
+| **BE-SEC-002** | Backend PII Serialization | [`SensitiveData.java#L3-L14`](src/main/java/com/leave_management_system/leave_management_system/security/sensitive/SensitiveData.java#L3-L14) & [`SensitiveDataSerializer.java#L3-L18`](src/main/java/com/leave_management_system/leave_management_system/security/sensitive/SensitiveDataSerializer.java#L3-L18) declare Jackson 2 `@com.fasterxml.jackson.databind.annotation.JsonSerialize` / `JsonSerializer`, ignored by Spring Boot `4.1.0` (`pom.xml#L10-L12`) Jackson 3 HTTP converter (`tools.jackson.databind`). Live `GET /api/employees` & `/api/managers/me/team` return raw `salary` and `phone` (existing test instantiates Jackson 2 `ObjectMapper` directly). | **High (P1)** | **OPEN (UI-Mitigated)** | `EmployeeManagement.tsx` & `EmployeeDetailModal.tsx` mask display client-side (`MANAGER_HR_WORKFLOW_TEST_REPORT.md`). **Phase 14 Fix:** Implement Jackson 3 `tools.jackson.databind.ValueSerializer` + real HTTP regression assertion checking raw JSON body for non-Admin roles. |
+| **BE-BUG-001** | Backend Employee Delete | [`EmployeeService.java#L224-L231`](src/main/java/com/leave_management_system/leave_management_system/service/EmployeeService.java#L224-L231) calls `employeeRepository.deleteById(id)` without clearing [`User.java#L51-L52`](src/main/java/com/leave_management_system/leave_management_system/entity/User.java#L51-L52) bidirectional `@OneToOne(mappedBy = "user", cascade = CascadeType.ALL)`; `DELETE /api/employees/{id}` returns `200 OK` without deleting the DB row. | **High (P1)** | **OPEN (Workaround Active)** | Use `PATCH /api/employees/{id}/status?status=INACTIVE` (`200 INACTIVE`, verified in `ADMIN_WORKFLOW_TEST_REPORT.md`). **Phase 14 Fix:** Implement explicit unlink/soft-delete contract with PostgreSQL row-state regression test. |
+| **BE-CON-001** | RBAC Seed Scope | Liquibase `014` (`role_permissions`) omits `LEAVE_VIEW_SELF`, `LEAVE_CREATE`, `LEAVE_CANCEL`, and `LEAVE_BALANCE_VIEW` for single-role `MANAGER`. | **Medium (P2)** | **KNOWN DESIGN CONSTRAINT** | Assign composite `MANAGER` + `EMPLOYEE` roles for managers requiring self-service leave; frontend handles `403` cleanly (`Dashboard.tsx`). |
+| **FUNC-02** | Approval Queue Paging | [`LeaveApprovals.tsx#L122-L135`](frontend/src/pages/LeaveApprovals.tsx#L122-L135) splits HR/Admin queue by status/year query parameters, though each bucket requests `page: 0, size: 100`. | **Low (P3)** | **PARTIAL MITIGATION** | Reactive `useEffect` and status/year server filtering fixed; switch to server-driven `TablePagination` if single-status queue exceeds 100 open items. |
+
+### 2.2 Resolved Defect Inventory (`4` Backend + `8` Frontend)
 
 | Defect ID | Area | Description | Severity | Status |
 |:---:|---|---|:---:|:---:|
@@ -33,6 +46,7 @@
 | **DEF-002** | Backend Security | Manager vertical privilege escalation on admin governance endpoints | High (P1) | **RESOLVED** |
 | **DEF-003** | Mac Sandbox | Loopback TCP socket block during sandboxed E2E execution | Medium (P2) | **RESOLVED** |
 | **DEF-004** | Backend Runtime | Cold JVM JIT latency spike on initial container request | Low (P3) | **RESOLVED** |
+| **DEF-005** | Test Determinism | Dec 15 year-rollover failure in `LeaveRequestControllerIntegrationTest.fullLeaveRequestWorkflow_Success:208` (`404` when `getSafeWeekdayRange(10, 3)` shifted to `2027` while balance seeded `2026`) | High (P1 CI) | **RESOLVED (Dec 15)** |
 | **FE-001** | API Contract | Frontend profile (`PUT /api/employees/me`), leave cancel (`DELETE`), and auth error handling mismatches | High (P1) | **RESOLVED** |
 | **FE-002** | Auth Security | Access tokens moved strictly to in-memory JS RAM; single-flight 401 refresh lock prevents concurrent refresh race | High (P1) | **RESOLVED** |
 | **FE-003** | Employee Workflows | Cross-year leave span rejection, next-year balance fetch alignment, and weekend-only duration guard in `ApplyLeave` | Medium (P2) | **RESOLVED** |
@@ -41,7 +55,7 @@
 | **FE-006** | Error & Double Submit | Standardized `parseApiError` timeout/5xx diagnostics and added `useRef` synchronous duplicate-submission guards | Medium (P2) | **RESOLVED** |
 | **FE-007** | UI & Accessibility | Added `:focus-visible` theme outlines, skip link, semantic `<h1>` headings, keyboard `ButtonBase` controls, `<TableContainer>` wrapping, and ARIA labels across all modals/buttons | Medium (P2) | **RESOLVED** |
 | **FE-008** | CI/CD & Production Env | Fixed `VITE_API_BASE_URL` empty/`/` handling in `resolveApiBaseUrl()` so production bundles omit `http://localhost:8080`, and added `verify:build` secret scanner | High (P1) | **RESOLVED** |
-| **TOTAL UNRESOLVED CRITICAL/HIGH DEFECTS** | — | — | — | **0 (ZERO)** |
+| **TOTAL OPEN CRITICAL/HIGH DEFECTS** | **Frontend: `0` Open / Backend: `3` Open (`BE-SEC-001`, `BE-SEC-002`, `BE-BUG-001`)** | — | — | **REMEDIATION REQUIRED** |
 
 ---
 
@@ -55,14 +69,14 @@
 | **KI-004** | **Liquibase Lock Recovery** | Abrupt JVM termination during schema migration can leave `DATABASECHANGELOGLOCK.locked = true`. | Low | Medium | Low | Recovery runbook and validation checks documented in `TROUBLESHOOTING.md`. |
 | **KI-005** | **Refresh Token Storage** | Refresh token is kept in tab-scoped `sessionStorage` (`lms_session_refresh_token`) to survive same-tab reloads because backend `/api/auth/login` & `/refresh` currently issue refresh tokens in JSON response bodies rather than `HttpOnly; Secure; SameSite` cookies (access tokens remain in JS RAM only). | Low | Medium | Medium/Low | CSP (`script-src 'self'`), strict input escaping, legacy `localStorage` scrubbing, single-use refresh rotation, and documented backend cookie migration path before contract change. |
 | **KI-006** | **Separate-Origin CORS & Google Fonts CSP** | `SecurityConfig.java` whitelists `localhost` / `127.0.0.1` origins, and `index.html` loads Google Fonts (`fonts.googleapis.com` / `fonts.gstatic.com`), whereas backend CSP specifies `font-src 'self'`. | Medium | Low | Low | Use the included Nginx reverse proxy (`frontend/nginx.conf` + `docker-compose.yml`) for zero-CORS same-origin deployment; for CDN/separate-origin hosting, allow the production HTTPS origin in `SecurityConfig.java` and self-host or whitelist font origins. |
-| **KI-007** | **Host Chrome DevTools & Local Docker Daemon** | On the macOS validation host, Chrome remote debugging (`DevToolsActivePort`) was disabled and Docker Desktop was stopped (`DOCKER_DAEMON_DOWN`), preventing live interactive Chrome screenshots and local `docker compose up`. | High | Low | Low | Frontend UI/responsive/a11y behaviors verified via Vitest + RTL (`71/71`), Vite build + `verify:build`, `docker compose config`, and `74/74` live HTTP E2E checks (`:4173` -> `:8080`); full Docker Compose E2E & frontend Nginx proxy validation **already passed in GitHub Actions Run `49131054708`** (`6/6` jobs green on `d021a0d`). |
-| **KI-008** | **H2 vs PostgreSQL Dialect in Offline Run** | Default `./mvnw test` excludes `@Tag("postgres")` (`5` integration suites) and executes against H2 in-memory `test` profile (`1,240` tests, `1` skipped `DockerDeploymentHttpLoadStressTest`). | Low | Low | Low | GitHub Actions `build-and-test` runs against PostgreSQL 15 service container and `docker-compose-e2e` validates live PostgreSQL migrations & persistence (Run `49131054708` passed); dedicated `@Tag("postgres")` suite (`57` tests) passed earlier against local PostgreSQL (`COMPLETE_TEST_EXECUTION_REPORT.md`). |
+| **KI-007** | **Host Chrome DevTools & Local Docker Daemon** | On the macOS validation host, Chrome remote debugging (`DevToolsActivePort`) was disabled and Docker Desktop was stopped (`DOCKER_DAEMON_DOWN`), preventing live interactive Chrome screenshots and local `docker compose up`. | High | Low | Low | Frontend UI/responsive/a11y behaviors verified via Vitest + RTL (`71/71`), Vite build + `verify:build`, `docker compose config`, and `74/74` live HTTP E2E checks (`:4173` -> `:8080`); full Docker Compose E2E & frontend Nginx proxy validation **passed (`6/6` jobs) in GitHub Actions Run [`49326724802`](https://github.com/desireddymohithreddy0925/LEAVE-MANAGEMENT-SYSTEM/actions/runs/49326724802)** (`cd25edc`, and prior Run [`49131054708`](https://github.com/desireddymohithreddy0925/LEAVE-MANAGEMENT-SYSTEM/actions/runs/49131054708)). |
+| **KI-008** | **H2 vs PostgreSQL Dialect in Offline Run** | Default `./mvnw test` excludes `@Tag("postgres")` (`5` integration suites) and executes against H2 in-memory `test` profile (`1,240` discovered; `1,239` executed + `1` skipped `DockerDeploymentHttpLoadStressTest`). | Low | Low | Low | GitHub Actions `build-and-test` runs against PostgreSQL 15 service container and `docker-compose-e2e` validates live PostgreSQL migrations & persistence (Run [`49326724802`](https://github.com/desireddymohithreddy0925/LEAVE-MANAGEMENT-SYSTEM/actions/runs/49326724802) passed); dedicated `@Tag("postgres")` suite (`57` tests) passed earlier against local PostgreSQL ([`COMPLETE_TEST_EXECUTION_REPORT.md`](COMPLETE_TEST_EXECUTION_REPORT.md)). |
 | **KI-009** | **Vendor Bundle Chunk Size Warning** | Vite reports `dist/assets/vendor-*.js` (`582.04 kB`, gzip `184.95 kB`) above the `500 kB` chunk-size advisory threshold due to eager route & `@mui/material` / `@mui/icons-material` bundling. | High | Negligible | Low | Non-blocking performance enhancement: introduce `React.lazy()` route code-splitting in `AppRoutes.tsx` in a follow-up optimization pass. |
 
 ---
 
 ## 4. Release Readiness Sign-Off
 
-- **Unresolved Blockers (`P0`/`P1`):** `0`
-- **Verified Remote CI/CD Evidence:** GitHub Actions Workflow `CI/CD Pipeline` Run `49131054708` (`d021a0d27ba8a59db02595c1cd8b50122626b885`) passed `6/6` jobs (`Build & Automated Tests`, `Frontend Typecheck, Tests & Production Build Validation`, `Docker Build & Security Audit`, `Postman Contract Testing (Newman)`, `Docker Compose Deployment E2E`, `Publish Image to GHCR`).
+- **Open Blockers (`P0`/`P1`):** **`0` Frontend / `3` Open High Backend Defects (`BE-SEC-001`, `BE-SEC-002`, `BE-BUG-001`)** — Phase 14 hardening must resolve and add regression tests for these `3` backend defects before production deployment sign-off.
+- **Verified Remote CI/CD Evidence:** GitHub Actions Workflow `CI/CD Pipeline` Run [`49326724802`](https://github.com/desireddymohithreddy0925/LEAVE-MANAGEMENT-SYSTEM/actions/runs/49326724802) (`cd25edc95f5b0966e3e7fb89bd590f3afa70f7e4`) passed `6/6` jobs ([`Build & Automated Tests`](https://github.com/desireddymohithreddy0925/LEAVE-MANAGEMENT-SYSTEM/actions/runs/49326724802/job/151784489321), [`Frontend Typecheck, Tests & Production Build Validation`](https://github.com/desireddymohithreddy0925/LEAVE-MANAGEMENT-SYSTEM/actions/runs/49326724802/job/151784488750), [`Docker Build & Security Audit`](https://github.com/desireddymohithreddy0925/LEAVE-MANAGEMENT-SYSTEM/actions/runs/49326724802/job/151788505255), [`Postman Contract Testing (Newman)`](https://github.com/desireddymohithreddy0925/LEAVE-MANAGEMENT-SYSTEM/actions/runs/49326724802/job/151788505150), [`Docker Compose Deployment E2E`](https://github.com/desireddymohithreddy0925/LEAVE-MANAGEMENT-SYSTEM/actions/runs/49326724802/job/151789866634), [`Publish Image to GHCR`](https://github.com/desireddymohithreddy0925/LEAVE-MANAGEMENT-SYSTEM/actions/runs/49326724802/job/151791515805)).
 - **Optional Host Post-Check:** If external interactive Chrome governance screenshots are desired on macOS, launch Chrome with `--remote-debugging-port` enabled on `http://localhost:3000` (after starting Docker Desktop or `vite preview`).

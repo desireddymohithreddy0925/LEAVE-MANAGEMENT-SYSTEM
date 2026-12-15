@@ -160,13 +160,16 @@ If you prefer running locally, start a local PostgreSQL container on port `5432`
 Configure your environment variables (`DB_USERNAME`, `DB_PASSWORD`) or edit `src/main/resources/application-dev.yml`.
 
 ### 3. Build & Test
-Run the complete automated test suite (1,240 automated unit, security, controller, domain, and real HTTP E2E tests, plus 57 separate PostgreSQL integration and concurrency regression tests):
+Run the complete backend automated test suite (`1,240` discovered tests — `1,239` executed + `1` `DockerDeploymentHttpLoadStressTest` auto-skipped when no Docker container serves `:8080`, plus `57` separate PostgreSQL integration tests in `5` `@Tag("postgres")` classes) and the synchronized frontend test/build suite (`8` Vitest files / `71` tests; latest CI verification in Run [`49326724802`](https://github.com/desireddymohithreddy0925/LEAVE-MANAGEMENT-SYSTEM/actions/runs/49326724802)):
 ```bash
-# Execute standard full regression test suite (1,240 tests)
+# Execute standard full regression test suite (1,240 discovered; 1 skipped without live Docker on :8080)
 ./mvnw clean test
 
 # Execute separate PostgreSQL live engine & disaster recovery integration tests (57 tests)
 ./mvnw test -DexcludedGroups= -Dtest="DateAndConcurrencyPostgresRegressionIntegrationTest,PostgresBackupRestoreIntegrationTest,PostgresRollbackRecoveryValidationIntegrationTest,IdempotencyPostgresIntegrationTest,RaceConditionPostgresIntegrationTest"
+
+# Execute frontend TypeScript check, Vitest suite (71/71), and production secret scan
+npm --prefix frontend run typecheck && npm --prefix frontend test && VITE_API_BASE_URL=/ npm --prefix frontend run build && EXPECT_SAME_ORIGIN_API=true npm --prefix frontend run verify:build
 ```
 
 ### 4. Run Application

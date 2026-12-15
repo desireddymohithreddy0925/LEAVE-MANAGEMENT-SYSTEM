@@ -239,7 +239,7 @@ This document maps the mandatory internship requirements to their specific imple
     - Deterministic HMAC-SHA256 blind indexing (`generateHmacBlindIndex`) allowing exact-match searches over encrypted fields without decrypting records or exposing plaintext.
     - JPA Attribute Converter (`AesGcmEncryptionConverter`): Transparent database column-level encryption/decryption with graceful plaintext fallback for zero-downtime migrations.
   - Field-level contextual access control & Jackson serialization:
-    - `@SensitiveData` declarative annotation with `@JacksonAnnotationsInside` and custom `SensitiveDataSerializer`.
+    - `@SensitiveData` declarative annotation with `@JacksonAnnotationsInside` and custom `SensitiveDataSerializer` *(Phase 14 Day 1 Note `BE-SEC-002`: Spring Boot `4.1.0` Web MVC uses Jackson 3 `tools.jackson.databind`, which currently ignores Jackson 2 `SensitiveDataSerializer` on live HTTP JSON serialization even though direct Jackson 2 `ObjectMapper` unit tests pass; Jackson 3 `ValueSerializer` fix + live HTTP test queued in Phase 14 per [`KNOWN_ISSUES_AND_RISK_REGISTER.md`](KNOWN_ISSUES_AND_RISK_REGISTER.md))*.
     - Dynamic contextual evaluation based on Spring Security caller context (`ROLE_ADMIN`, `ROLE_HR`, or specific permissions like `EMPLOYEE_SALARY_VIEW`).
     - Non-privileged callers receive masked phone numbers and nullified or masked salary fields on employee profiles/DTOs (`EmployeeResponseDTO`).
   - Log & Audit Trail Protection:
