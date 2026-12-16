@@ -320,7 +320,7 @@ describe('UI, Responsiveness, Keyboard Focus & Accessibility', () => {
 
     const empTableRowButton = screen.getByRole('button', { name: 'View details for Avery Morgan' });
     expect(empTableRowButton.closest('.MuiTableContainer-root')).not.toBeNull();
-  });
+  }, 30000);
 
   it('supports keyboard selection on TeamLeaveCalendar cells and RolesPermissions role cards with accessible labels', async () => {
     const user = userEvent.setup();

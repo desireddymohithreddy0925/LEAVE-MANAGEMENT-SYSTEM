@@ -32,7 +32,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
         <Typography
           variant="subtitle2"
           sx={{
-            color: '#B8976C',
+            color: '#785B33',
             fontWeight: 600,
             letterSpacing: '0.14em',
             textTransform: 'uppercase',

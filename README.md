@@ -169,7 +169,10 @@ Run the complete backend automated test suite (`1,240` discovered tests — `1,2
 ./mvnw test -DexcludedGroups= -Dtest="DateAndConcurrencyPostgresRegressionIntegrationTest,PostgresBackupRestoreIntegrationTest,PostgresRollbackRecoveryValidationIntegrationTest,IdempotencyPostgresIntegrationTest,RaceConditionPostgresIntegrationTest"
 
 # Execute frontend TypeScript check, Vitest suite (71/71), and production secret scan
-npm --prefix frontend run typecheck && npm --prefix frontend test && VITE_API_BASE_URL=/ npm --prefix frontend run build && EXPECT_SAME_ORIGIN_API=true npm --prefix frontend run verify:build
+npm --prefix frontend run typecheck && npm --prefix frontend run e2e:typecheck && npm --prefix frontend test && VITE_API_BASE_URL=/ npm --prefix frontend run build && EXPECT_SAME_ORIGIN_API=true npm --prefix frontend run verify:build
+
+# Execute full-stack Playwright Chromium E2E + Axe accessibility checks against production dist/
+npm --prefix frontend run test:e2e
 ```
 
 ### 4. Run Application
@@ -460,8 +463,8 @@ The repository features a full-stack automated CI/CD pipeline ([`.github/workflo
 
 ### Automated Stages:
 1. **Build & Automated Tests (`build-and-test`)**: Compiles Java 21 backend, runs JUnit unit & integration tests against PostgreSQL 15, and archives Surefire reports.
-2. **Frontend CI Validation (`frontend-tests`)**: Runs TypeScript compilation check (`tsc --noEmit`), Vitest + React Testing Library (`npm test`), same-origin Vite production build (`VITE_API_BASE_URL=/ npm run build`), bundle secret/origin leak verification (`verify:build`), and archives `frontend-dist`.
+2. **Frontend CI Validation (`frontend-tests`)**: Runs TypeScript compilation check (`tsc --noEmit` & `npm run e2e:typecheck`), Vitest + React Testing Library (`npm test`), same-origin Vite production build (`VITE_API_BASE_URL=/ npm run build`), bundle secret/origin leak verification (`verify:build`), and archives `frontend-dist`.
 3. **Postman API Contract Testing (`postman-api-tests`)**: Executes Newman contract verification against the live Spring Boot service.
 4. **Docker Build & Security Audit (`docker-build-and-security`)**: Builds both backend and non-root Nginx frontend images, checks runtime non-root execution, and runs Trivy CVE scans.
-5. **Docker Compose E2E Deployment Validation (`docker-compose-e2e`)**: Starts `db` + `app` + `frontend`, executes [`validate-docker-deployment.sh`](validate-docker-deployment.sh), and validates live SPA fallback & `/api/*` proxy connectivity through Nginx (`http://localhost:3000`).
+5. **Docker Compose E2E Deployment Validation (`docker-compose-e2e`)**: Starts `db` + `app` + `frontend`, executes [`validate-docker-deployment.sh`](validate-docker-deployment.sh), validates live SPA fallback & `/api/*` proxy connectivity through Nginx (`http://localhost:3000`), and runs the Playwright Chromium E2E + WCAG accessibility suite against the containerized stack.
 6. **Publish to GitHub Container Registry (`publish-image`)**: Publishes backend container images to GHCR on `main` / `master` pushes after backend, Newman, Compose E2E, and frontend jobs all pass.

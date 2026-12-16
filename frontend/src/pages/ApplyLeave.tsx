@@ -354,7 +354,7 @@ export const ApplyLeave: React.FC = () => {
               <Box sx={{ mb: 3 }}>
                 <Typography
                   variant="subtitle2"
-                  sx={{ color: '#B8976C', letterSpacing: '0.12em', fontWeight: 600, fontSize: '0.725rem' }}
+                  sx={{ color: '#785B33', letterSpacing: '0.12em', fontWeight: 600, fontSize: '0.725rem' }}
                 >
                   APPLICATION FORM
                 </Typography>
@@ -439,6 +439,8 @@ export const ApplyLeave: React.FC = () => {
                   error={Boolean(fieldErrors.leaveTypeId)}
                   helperText={fieldErrors.leaveTypeId || 'Select the applicable leave policy category'}
                   size="small"
+                  InputLabelProps={{ shrink: true }}
+                  InputProps={{ notched: true }}
                   sx={{ mb: 3 }}
                 >
                   {leaveTypes.map((type) => {
@@ -666,7 +668,7 @@ export const ApplyLeave: React.FC = () => {
                   <AccountBalanceWalletOutlinedIcon sx={{ color: '#B8976C', fontSize: 20 }} />
                   <Typography
                     variant="subtitle2"
-                    sx={{ color: '#B8976C', letterSpacing: '0.12em', fontWeight: 600, fontSize: '0.725rem' }}
+                    sx={{ color: '#785B33', letterSpacing: '0.12em', fontWeight: 600, fontSize: '0.725rem' }}
                   >
                     AVAILABLE BALANCE
                   </Typography>
@@ -760,7 +762,7 @@ export const ApplyLeave: React.FC = () => {
                   <InfoOutlinedIcon sx={{ color: '#B8976C', fontSize: 20 }} />
                   <Typography
                     variant="subtitle2"
-                    sx={{ color: '#B8976C', letterSpacing: '0.12em', fontWeight: 600, fontSize: '0.725rem' }}
+                    sx={{ color: '#785B33', letterSpacing: '0.12em', fontWeight: 600, fontSize: '0.725rem' }}
                   >
                     POLICY GUIDELINES
                   </Typography>

@@ -2,6 +2,7 @@ import React from 'react';
 import {
   Drawer,
   List,
+  ListItem,
   ListItemButton,
   ListItemIcon,
   ListItemText,
@@ -114,42 +115,43 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onClose }) => {
   const renderNavItem = (item: { text: string; path: string; icon: React.ReactNode }) => {
     const isSelected = location.pathname === item.path;
     return (
-      <ListItemButton
-        key={item.text}
-        selected={isSelected}
-        aria-current={isSelected ? 'page' : undefined}
-        onClick={() => handleNavigation(item.path)}
-        sx={{
-          mb: 0.75,
-          borderRadius: '6px',
-          position: 'relative',
-          backgroundColor: isSelected ? 'rgba(184, 151, 108, 0.12)' : 'transparent',
-          color: isSelected ? '#16181B' : '#4B5563',
-          fontWeight: isSelected ? 600 : 400,
-          borderLeft: isSelected ? '3px solid #B8976C' : '3px solid transparent',
-          transition: 'all 0.2s ease',
-          '&:hover': {
-            backgroundColor: isSelected ? 'rgba(184, 151, 108, 0.16)' : 'rgba(17, 19, 21, 0.04)',
-            color: '#16181B',
-          },
-        }}
-      >
-        <ListItemIcon
+      <ListItem key={item.text} disablePadding sx={{ display: 'block' }}>
+        <ListItemButton
+          selected={isSelected}
+          aria-current={isSelected ? 'page' : undefined}
+          onClick={() => handleNavigation(item.path)}
           sx={{
-            color: isSelected ? '#B8976C' : '#6B7280',
-            minWidth: 40,
+            mb: 0.75,
+            borderRadius: '6px',
+            position: 'relative',
+            backgroundColor: isSelected ? 'rgba(184, 151, 108, 0.12)' : 'transparent',
+            color: isSelected ? '#16181B' : '#4B5563',
+            fontWeight: isSelected ? 600 : 400,
+            borderLeft: isSelected ? '3px solid #B8976C' : '3px solid transparent',
+            transition: 'all 0.2s ease',
+            '&:hover': {
+              backgroundColor: isSelected ? 'rgba(184, 151, 108, 0.16)' : 'rgba(17, 19, 21, 0.04)',
+              color: '#16181B',
+            },
           }}
         >
-          {item.icon}
-        </ListItemIcon>
-        <ListItemText
-          primary={item.text}
-          primaryTypographyProps={{
-            fontSize: '0.885rem',
-            fontWeight: isSelected ? 600 : 500,
-          }}
-        />
-      </ListItemButton>
+          <ListItemIcon
+            sx={{
+              color: isSelected ? '#785B33' : '#5A616D',
+              minWidth: 40,
+            }}
+          >
+            {item.icon}
+          </ListItemIcon>
+          <ListItemText
+            primary={item.text}
+            primaryTypographyProps={{
+              fontSize: '0.885rem',
+              fontWeight: isSelected ? 600 : 500,
+            }}
+          />
+        </ListItemButton>
+      </ListItem>
     );
   };
 
@@ -171,7 +173,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onClose }) => {
           variant="subtitle2"
           sx={{
             fontWeight: 700,
-            color: '#B8976C',
+            color: '#785B33',
             letterSpacing: '0.14em',
             textTransform: 'uppercase',
             fontSize: '0.725rem',
@@ -183,54 +185,42 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onClose }) => {
 
       <Divider sx={{ borderColor: '#EAE6DF' }} />
 
-      {/* Main Navigation List */}
-      <List sx={{ px: 1.5, py: 2.5, flexGrow: 1, overflowY: 'auto' }}>
-        {navItems.map(renderNavItem)}
+      {/* Main Navigation Sections */}
+      <Box sx={{ px: 1.5, py: 2.5, flexGrow: 1, overflowY: 'auto' }}>
+        <List disablePadding aria-label="General navigation">
+          {navItems.map(renderNavItem)}
+        </List>
 
-        {managementItems.length > 0 && (
-          <>
-            <Divider sx={{ my: 1.5, borderColor: '#EAE6DF' }} />
-            <Typography
-              variant="caption"
-              sx={{
-                px: 1.5,
-                pb: 0.75,
-                display: 'block',
-                color: '#B8976C',
-                fontWeight: 700,
-                fontSize: '0.675rem',
-                letterSpacing: '0.12em',
-                textTransform: 'uppercase',
-              }}
-            >
-              Management
-            </Typography>
-            {managementItems.map(renderNavItem)}
-          </>
-        )}
-
-        {adminItems.length > 0 && (
-          <>
-            <Divider sx={{ my: 1.5, borderColor: '#EAE6DF' }} />
-            <Typography
-              variant="caption"
-              sx={{
-                px: 1.5,
-                pb: 0.75,
-                display: 'block',
-                color: '#B8976C',
-                fontWeight: 700,
-                fontSize: '0.675rem',
-                letterSpacing: '0.12em',
-                textTransform: 'uppercase',
-              }}
-            >
-              Administration
-            </Typography>
-            {adminItems.map(renderNavItem)}
-          </>
-        )}
-      </List>
+        {[
+          { id: 'management', label: 'Management', items: managementItems },
+          { id: 'administration', label: 'Administration', items: adminItems },
+        ]
+          .filter((section) => section.items.length > 0)
+          .map((section) => (
+            <Box key={section.id}>
+              <Divider sx={{ my: 1.5, borderColor: '#EAE6DF' }} />
+              <Typography
+                id={`nav-section-${section.id}`}
+                variant="caption"
+                sx={{
+                  px: 1.5,
+                  pb: 0.75,
+                  display: 'block',
+                  color: '#785B33',
+                  fontWeight: 700,
+                  fontSize: '0.675rem',
+                  letterSpacing: '0.12em',
+                  textTransform: 'uppercase',
+                }}
+              >
+                {section.label}
+              </Typography>
+              <List disablePadding aria-labelledby={`nav-section-${section.id}`}>
+                {section.items.map(renderNavItem)}
+              </List>
+            </Box>
+          ))}
+      </Box>
 
       <Divider sx={{ borderColor: '#EAE6DF' }} />
 
@@ -323,7 +313,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onClose }) => {
         variant="temporary"
         open={mobileOpen}
         onClose={onClose}
-        ModalProps={{ keepMounted: true }}
         PaperProps={{ 'aria-label': 'Mobile navigation menu' }}
         sx={{
           display: { xs: 'block', md: 'none' },

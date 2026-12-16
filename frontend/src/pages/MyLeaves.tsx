@@ -624,7 +624,7 @@ export const MyLeaves: React.FC = () => {
           <Box>
             <Typography
               variant="caption"
-              sx={{ color: '#B8976C', fontWeight: 700, letterSpacing: '0.12em', display: 'block' }}
+              sx={{ color: '#785B33', fontWeight: 700, letterSpacing: '0.12em', display: 'block' }}
             >
               LEAVE REQUEST #{detailRequest?.id}
             </Typography>

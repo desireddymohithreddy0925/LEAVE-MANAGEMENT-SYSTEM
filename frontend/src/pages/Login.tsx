@@ -66,9 +66,9 @@ export const Login: React.FC = () => {
     }
   }, [location.search]);
 
-  // If already authenticated and visiting /login directly, redirect to intended destination
+  // If already authenticated when opening /login directly, redirect cleanly without racing submit handler
   useEffect(() => {
-    if (isAuthenticated) {
+    if (isAuthenticated && !isSubmittingRef.current) {
       navigate(from, { replace: true });
     }
   }, [isAuthenticated, navigate, from]);
@@ -258,7 +258,7 @@ export const Login: React.FC = () => {
           <Box sx={{ mb: 3, textAlign: 'center' }}>
             <Typography
               variant="subtitle2"
-              sx={{ color: '#B8976C', letterSpacing: '0.12em', fontWeight: 600, fontSize: '0.725rem' }}
+              sx={{ color: '#785B33', letterSpacing: '0.12em', fontWeight: 600, fontSize: '0.725rem' }}
             >
               AUTHENTICATION & AUTHORIZATION
             </Typography>
@@ -400,7 +400,7 @@ export const Login: React.FC = () => {
 
             {/* Role Access Architecture Notice */}
             <Divider sx={{ my: 3, borderColor: '#EAE6DF' }}>
-              <Typography variant="caption" sx={{ color: '#9CA3AF', px: 1, letterSpacing: '0.08em' }}>
+              <Typography variant="caption" sx={{ color: '#5A616D', px: 1, letterSpacing: '0.08em' }}>
                 ROLE-BASED ACCESS PORTAL
               </Typography>
             </Divider>

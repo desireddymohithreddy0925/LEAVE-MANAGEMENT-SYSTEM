@@ -24,7 +24,8 @@
 
 ## Verification Commands
 
-- TypeScript strict compilation check: `npm --prefix frontend run typecheck` (`tsc --noEmit`)
-- Automated test execution: `npm --prefix frontend test` (`vitest run`)
+- TypeScript strict compilation check: `npm --prefix frontend run typecheck` (`tsc --noEmit`) & `npm --prefix frontend run e2e:typecheck` (`tsc -p tsconfig.e2e.json --noEmit`)
+- Automated Vitest + RTL suite: `npm --prefix frontend test` (`vitest run` — `8` files / `71` tests)
 - Production typecheck & bundle build: `VITE_API_BASE_URL=/ npm --prefix frontend run build` (`tsc -b && vite build`)
 - Bundle integrity & secret scan: `EXPECT_SAME_ORIGIN_API=true npm --prefix frontend run verify:build`
+- Real Chromium Playwright E2E + Axe WCAG suite (against compiled `dist/` + Spring Boot): `npm --prefix frontend run test:e2e` (`4` specs / `12` viewport screenshots; detailed in [`PLAYWRIGHT_BROWSER_TEST_REPORT.md`](./PLAYWRIGHT_BROWSER_TEST_REPORT.md))

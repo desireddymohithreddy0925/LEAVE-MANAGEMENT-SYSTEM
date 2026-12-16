@@ -282,7 +282,7 @@ export const Dashboard: React.FC = () => {
               <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
                 <Typography
                   variant="subtitle2"
-                  sx={{ color: '#B8976C', letterSpacing: '0.12em', fontWeight: 600, fontSize: '0.725rem' }}
+                  sx={{ color: '#785B33', letterSpacing: '0.12em', fontWeight: 600, fontSize: '0.725rem' }}
                 >
                   AVAILABLE BALANCE
                 </Typography>
@@ -448,7 +448,7 @@ export const Dashboard: React.FC = () => {
           <Box>
             <Typography
               variant="subtitle2"
-              sx={{ color: '#B8976C', letterSpacing: '0.12em', fontWeight: 600, fontSize: '0.725rem' }}
+              sx={{ color: '#785B33', letterSpacing: '0.12em', fontWeight: 600, fontSize: '0.725rem' }}
             >
               ENTITLEMENT ALLOCATION
             </Typography>
@@ -566,7 +566,7 @@ export const Dashboard: React.FC = () => {
                     />
                     <Typography
                       variant="caption"
-                      sx={{ color: '#9CA3AF', display: 'block', mt: 0.75, textAlign: 'right', fontSize: '0.7rem' }}
+                      sx={{ color: '#5A616D', display: 'block', mt: 0.75, textAlign: 'right', fontSize: '0.7rem' }}
                     >
                       {percentUsed}% quota utilized
                     </Typography>
@@ -595,7 +595,7 @@ export const Dashboard: React.FC = () => {
               <Box>
                 <Typography
                   variant="subtitle2"
-                  sx={{ color: '#B8976C', letterSpacing: '0.12em', fontWeight: 600, fontSize: '0.725rem' }}
+                  sx={{ color: '#785B33', letterSpacing: '0.12em', fontWeight: 600, fontSize: '0.725rem' }}
                 >
                   LEAVE POLICIES
                 </Typography>
@@ -685,7 +685,7 @@ export const Dashboard: React.FC = () => {
               <Box>
                 <Typography
                   variant="subtitle2"
-                  sx={{ color: '#B8976C', letterSpacing: '0.12em', fontWeight: 600, fontSize: '0.725rem' }}
+                  sx={{ color: '#785B33', letterSpacing: '0.12em', fontWeight: 600, fontSize: '0.725rem' }}
                 >
                   SCHEDULED TIME OFF
                 </Typography>
@@ -789,7 +789,7 @@ export const Dashboard: React.FC = () => {
           <Box>
             <Typography
               variant="subtitle2"
-              sx={{ color: '#B8976C', letterSpacing: '0.12em', fontWeight: 600, fontSize: '0.725rem' }}
+              sx={{ color: '#785B33', letterSpacing: '0.12em', fontWeight: 600, fontSize: '0.725rem' }}
             >
               TRANSACTION HISTORY
             </Typography>
@@ -809,7 +809,7 @@ export const Dashboard: React.FC = () => {
             endIcon={<ArrowForwardIcon sx={{ fontSize: 16 }} />}
             onClick={() => navigate('/my-leaves')}
             sx={{
-              color: '#B8976C',
+              color: '#785B33',
               fontWeight: 600,
               fontSize: '0.825rem',
               letterSpacing: '0.04em',
@@ -936,7 +936,7 @@ export const Dashboard: React.FC = () => {
                             Cancel
                           </Button>
                         ) : (
-                          <Typography variant="caption" sx={{ color: '#9CA3AF' }}>
+                          <Typography variant="caption" sx={{ color: '#5A616D' }}>
                             -
                           </Typography>
                         )}

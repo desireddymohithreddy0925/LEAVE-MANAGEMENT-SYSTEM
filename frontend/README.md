@@ -105,11 +105,15 @@ VITE_API_BASE_URL=http://localhost:8080
 cd frontend
 npm install
 
-# TypeScript strict compilation check
+# TypeScript strict compilation check (app & Playwright specs)
 npm run typecheck
+npm run e2e:typecheck
 
 # Automated test suite (Vitest + React Testing Library)
 npm test
+
+# Full-stack real Chromium E2E + Axe WCAG checks against compiled dist/ (requires Playwright Chromium)
+npm run test:e2e
 
 # Start development server (http://localhost:5173)
 npm run dev

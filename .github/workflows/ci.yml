@@ -108,6 +108,9 @@ jobs:
       - name: Run Frontend TypeScript Compilation Check
         run: npm run typecheck
 
+      - name: Verify Playwright E2E TypeScript Compilation
+        run: npm run e2e:typecheck
+
       - name: Execute Frontend Automated Test Suite
         run: npm test
 
@@ -327,6 +330,36 @@ jobs:
           test -n "$ACCESS_TOKEN" && [ "$ACCESS_TOKEN" != "null" ]
           curl -sf http://localhost:3000/api/leave-types \
             -H "Authorization: Bearer $ACCESS_TOKEN" | jq -e 'type == "array"' >/dev/null
+
+      - name: Set up Node.js 20 for Playwright Browser E2E
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Frontend & Playwright Chromium Dependencies
+        run: |
+          npm --prefix frontend ci
+          npx --prefix frontend playwright install --with-deps chromium
+
+      - name: Execute Playwright Real Browser E2E Suite
+        run: npm --prefix frontend run test:e2e:ci
+        env:
+          PLAYWRIGHT_BASE_URL: http://localhost:3000
+          E2E_ADMIN_EMAIL: admin@leavemanagement.com
+          E2E_ADMIN_PASSWORD: Admin@123
+
+      - name: Upload Playwright Report & Browser Screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-e2e-artifacts
+          path: |
+            frontend/playwright-report/
+            frontend/e2e/screenshots/
+            frontend/test-results/
+          retention-days: 7
 
       - name: Capture Container Logs on Failure
         if: failure()

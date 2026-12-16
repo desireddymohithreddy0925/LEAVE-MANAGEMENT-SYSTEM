@@ -6,11 +6,15 @@
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit",
+    "e2e:typecheck": "tsc -p tsconfig.e2e.json --noEmit",
     "build": "tsc -b && vite build",
     "verify:build": "node scripts/verify-production-build.mjs",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "e2e:prepare": "VITE_API_BASE_URL=/ npm run build && EXPECT_SAME_ORIGIN_API=true npm run verify:build",
+    "test:e2e": "node scripts/run-playwright-e2e.mjs",
+    "test:e2e:ci": "playwright test"
   },
   "dependencies": {
     "@emotion/react": "^11.13.3",
@@ -23,9 +27,12 @@
     "react-router-dom": "^6.26.2"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.0",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.14",
+    "@types/node": "^26.6.12",
     "@types/react": "^18.3.5",
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^4.3.1",

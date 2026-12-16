@@ -158,10 +158,9 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
     const { accessToken, refreshToken, user: userData } = response.data;
     setAuthSession(accessToken, refreshToken, userData);
+    await fetchProfile();
     setUser(userData);
     setHasAccessToken(true);
-
-    await fetchProfile();
   };
 
   const logout = async (): Promise<void> => {

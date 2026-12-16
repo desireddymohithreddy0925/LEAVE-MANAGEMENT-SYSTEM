@@ -152,7 +152,6 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar, mobileOpen = fa
           <ButtonBase
             id="account-menu-button"
             onClick={handleOpenMenu}
-            aria-label={`Account menu for ${displayName}`}
             aria-haspopup="true"
             aria-expanded={Boolean(anchorEl)}
             aria-controls={Boolean(anchorEl) ? 'account-menu' : undefined}
@@ -174,7 +173,24 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar, mobileOpen = fa
               },
             }}
           >
+            <Box
+              component="span"
+              sx={{
+                position: 'absolute',
+                width: 1,
+                height: 1,
+                padding: 0,
+                margin: -1,
+                overflow: 'hidden',
+                clip: 'rect(0, 0, 0, 0)',
+                whiteSpace: 'nowrap',
+                border: 0,
+              }}
+            >
+              {`Account menu for ${displayName} `}
+            </Box>
             <Avatar
+              aria-hidden="true"
               sx={{
                 width: 34,
                 height: 34,
@@ -192,7 +208,11 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar, mobileOpen = fa
               <Typography variant="body2" sx={{ fontWeight: 500, color: '#FAF9F6', lineHeight: 1.2 }}>
                 {displayName}
               </Typography>
-              <Typography variant="caption" sx={{ color: '#9CA3AF', fontSize: '0.725rem' }}>
+              <Typography
+                aria-hidden="true"
+                variant="caption"
+                sx={{ color: '#9CA3AF', fontSize: '0.725rem' }}
+              >
                 {employee?.employeeCode || user?.email}
               </Typography>
             </Box>
