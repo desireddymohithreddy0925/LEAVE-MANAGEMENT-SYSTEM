@@ -27,15 +27,18 @@ const API_BASE_URL = resolveApiBaseUrl(import.meta.env.VITE_API_BASE_URL);
 
 export const apiClient = axios.create({
   baseURL: API_BASE_URL,
+  withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
+    'X-Auth-Transport': 'cookie',
   },
   timeout: 15000,
 });
 
-// Ephemeral tab-scoped sessionStorage keys (NO sensitive tokens in localStorage)
-const SESSION_REFRESH_TOKEN_KEY = 'lms_session_refresh_token';
+// Ephemeral tab-scoped sessionStorage holds strictly non-secret user UI metadata (NO tokens in Web Storage).
+// Refresh tokens reside strictly in HttpOnly; SameSite=Strict cookies managed by the server.
 const SESSION_USER_DATA_KEY = 'lms_session_user_data';
+const LEGACY_SESSION_KEYS = ['lms_session_refresh_token', 'refresh_token', 'access_token'];
 const LEGACY_LOCAL_KEYS = [
   'access_token',
   'refresh_token',
@@ -49,6 +52,9 @@ const LEGACY_LOCAL_KEYS = [
 
 // Short-lived JWT Access Token is held strictly in JavaScript module memory (RAM)
 let inMemoryAccessToken: string | null = null;
+
+// Monotonic session generation prevents late in-flight refresh responses from resurrecting logged-out sessions
+let sessionGeneration = 0;
 
 // Single-flight promise prevents concurrent/StrictMode double-refresh on rotating refresh tokens
 let refreshPromise: Promise<string> | null = null;
@@ -67,26 +73,25 @@ export const subscribeToAuthSession = (listener: SessionListener): (() => void) 
   };
 };
 
-const scrubLegacyLocalStorage = (): void => {
+const scrubLegacyStorage = (): void => {
   try {
     LEGACY_LOCAL_KEYS.forEach((key) => window.localStorage.removeItem(key));
   } catch {
     // Ignore storage access errors in restricted browsing contexts
   }
+  try {
+    LEGACY_SESSION_KEYS.forEach((key) => window.sessionStorage.removeItem(key));
+  } catch {
+    // Ignore storage access errors in restricted browsing contexts
+  }
 };
 
-// Scrub any previously persisted localStorage credentials immediately on module load
-scrubLegacyLocalStorage();
+// Scrub any previously persisted Web Storage credentials immediately on module load
+scrubLegacyStorage();
 
 export const getStoredAccessToken = (): string | null => inMemoryAccessToken;
 
-export const getStoredRefreshToken = (): string | null => {
-  try {
-    return window.sessionStorage.getItem(SESSION_REFRESH_TOKEN_KEY);
-  } catch {
-    return null;
-  }
-};
+export const getStoredRefreshToken = (): string | null => null;
 
 export const getStoredUser = (): User | null => {
   try {
@@ -97,18 +102,24 @@ export const getStoredUser = (): User | null => {
   }
 };
 
+export const hasActiveCookieSession = (): boolean => Boolean(inMemoryAccessToken || getStoredUser());
+
 export const setAuthSession = (
   accessToken: string,
-  refreshToken?: string,
-  userData?: unknown
+  refreshTokenOrUserData?: unknown,
+  maybeUserData?: unknown
 ): void => {
-  scrubLegacyLocalStorage();
+  const userData =
+    maybeUserData !== undefined
+      ? maybeUserData
+      : typeof refreshTokenOrUserData === 'object' && refreshTokenOrUserData !== null
+        ? refreshTokenOrUserData
+        : undefined;
+
+  scrubLegacyStorage();
   inMemoryAccessToken = accessToken;
 
   try {
-    if (refreshToken) {
-      window.sessionStorage.setItem(SESSION_REFRESH_TOKEN_KEY, refreshToken);
-    }
     if (userData) {
       window.sessionStorage.setItem(
         SESSION_USER_DATA_KEY,
@@ -123,10 +134,10 @@ export const setAuthSession = (
 };
 
 export const clearAuthSession = (): void => {
+  sessionGeneration += 1;
   inMemoryAccessToken = null;
-  scrubLegacyLocalStorage();
+  scrubLegacyStorage();
   try {
-    window.sessionStorage.removeItem(SESSION_REFRESH_TOKEN_KEY);
     window.sessionStorage.removeItem(SESSION_USER_DATA_KEY);
   } catch {
     // Ignore storage cleanup errors
@@ -135,7 +146,7 @@ export const clearAuthSession = (): void => {
 };
 
 /**
- * Performs a single-flight refresh token exchange with POST /api/auth/refresh.
+ * Performs a single-flight refresh exchange with POST /api/auth/refresh using the browser's HttpOnly cookie.
  * Concurrent callers (including React 18 StrictMode double-mounts or parallel 401 retries)
  * share the same in-flight request so single-use rotating refresh tokens are never reused.
  */
@@ -144,29 +155,36 @@ export const refreshAccessToken = async (): Promise<string> => {
     return refreshPromise;
   }
 
-  const refreshToken = getStoredRefreshToken();
-  if (!refreshToken) {
-    throw new Error('No active session refresh token available.');
+  if (!hasActiveCookieSession()) {
+    throw new Error('No active session refresh context available.');
   }
+
+  const requestGeneration = sessionGeneration;
 
   refreshPromise = axios
     .post<AuthResponse>(
       `${API_BASE_URL}/api/auth/refresh`,
-      { refreshToken },
+      {},
       {
-        headers: { 'Content-Type': 'application/json' },
+        withCredentials: true,
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Auth-Transport': 'cookie',
+        },
         timeout: 15000,
       }
     )
     .then((response) => {
-      const newAccessToken = response.data?.accessToken;
-      const newRefreshToken = response.data?.refreshToken;
+      if (requestGeneration !== sessionGeneration) {
+        throw new Error('Session was cleared while refresh was in flight.');
+      }
 
+      const newAccessToken = response.data?.accessToken;
       if (!newAccessToken) {
         throw new Error('Refresh response did not contain an access token.');
       }
 
-      setAuthSession(newAccessToken, newRefreshToken, response.data?.user);
+      setAuthSession(newAccessToken, response.data?.user);
       return newAccessToken;
     })
     .finally(() => {
@@ -214,7 +232,7 @@ apiClient.interceptors.response.use(
       requestUrl.includes('/api/auth/logout');
 
     if (status === 401 && !isAuthRoute && originalRequest) {
-      if (originalRequest._retry || !getStoredRefreshToken()) {
+      if (originalRequest._retry || !hasActiveCookieSession()) {
         clearAuthSession();
         if (window.location.pathname !== '/login') {
           window.location.href = '/login?expired=true';

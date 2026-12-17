@@ -194,12 +194,22 @@ export async function logoutThroughUi(page: Page): Promise<void> {
 }
 
 export function attachBrowserErrorCollectors(page: Page): {
-  assertClean: () => void;
+  assertClean: () => Promise<void>;
   clear: () => void;
 } {
   const pageErrors: string[] = [];
   const consoleErrors: string[] = [];
   const serverErrors: string[] = [];
+  const cspViolations: string[] = [];
+
+  void page.addInitScript(() => {
+    (window as unknown as { __lmsCspViolations?: string[] }).__lmsCspViolations = [];
+    document.addEventListener('securitypolicyviolation', (event) => {
+      (window as unknown as { __lmsCspViolations?: string[] }).__lmsCspViolations?.push(
+        `${event.effectiveDirective}:${event.blockedURI || 'inline'}`
+      );
+    });
+  });
 
   page.on('pageerror', (err) => {
     pageErrors.push(err.message);
@@ -220,15 +230,21 @@ export function attachBrowserErrorCollectors(page: Page): {
   });
 
   return {
-    assertClean: () => {
+    assertClean: async () => {
+      const capturedCsp = await page.evaluate(
+        () => (window as unknown as { __lmsCspViolations?: string[] }).__lmsCspViolations || []
+      );
+      cspViolations.push(...capturedCsp);
       expect(pageErrors, `Uncaught page errors: ${pageErrors.join(' | ')}`).toEqual([]);
       expect(consoleErrors, `Unexpected console errors: ${consoleErrors.join(' | ')}`).toEqual([]);
       expect(serverErrors, `Unexpected 5xx HTTP responses: ${serverErrors.join(' | ')}`).toEqual([]);
+      expect(cspViolations, `Unexpected CSP violations: ${cspViolations.join(' | ')}`).toEqual([]);
     },
     clear: () => {
       pageErrors.length = 0;
       consoleErrors.length = 0;
       serverErrors.length = 0;
+      cspViolations.length = 0;
     },
   };
 }

@@ -15,8 +15,15 @@ test.describe('Authentication, Token Lifecycle, Refresh & Role Navigation (Real 
     const world = await provisionE2eWorld(request);
     const errors = attachBrowserErrorCollectors(page);
 
-    // 1. Guarded route redirects unauthenticated visitor to /login
-    await page.goto('/apply-leave?source=playwright');
+    // 1. Guarded route redirects unauthenticated visitor to /login & delivers hardened CSP/security headers
+    const initialDocRes = await page.goto('/apply-leave?source=playwright');
+    expect(initialDocRes).not.toBeNull();
+    const docHeaders = initialDocRes!.headers();
+    expect(docHeaders['content-security-policy']).toContain("script-src 'self'");
+    expect(docHeaders['content-security-policy']).toContain("object-src 'none'");
+    expect(docHeaders['x-content-type-options']).toBe('nosniff');
+    expect(docHeaders['x-frame-options']).toBe('DENY');
+
     await expect(page).toHaveURL(/\/login/);
     await expect(page.getByRole('heading', { name: 'Leave Management System' })).toBeVisible();
 
@@ -27,28 +34,37 @@ test.describe('Authentication, Token Lifecycle, Refresh & Role Navigation (Real 
     await expect(page.getByRole('alert')).toBeVisible();
     await expect(page).toHaveURL(/\/login/);
 
-    // 3. Valid login restores original deep link destination & stores tokens securely
+    // 3. Valid login restores original deep link destination & stores refresh token ONLY in HttpOnly cookie
     await page.locator('#password').fill(world.employee.password);
     await page.getByRole('button', { name: /Sign In/i }).click();
     await expect(page).toHaveURL(/\/apply-leave\?source=playwright/);
     await expect(page.getByRole('heading', { name: 'Apply for Leave' })).toBeVisible();
 
-    // Verify access token is never stored in Web Storage; refresh token resides only in sessionStorage
+    // Verify neither accessToken nor refreshToken is readable from JS Web Storage or document.cookie
     const storageSnapshot = await page.evaluate(() => ({
       localKeys: Object.keys(window.localStorage),
-      refreshToken: window.sessionStorage.getItem('lms_session_refresh_token'),
+      refreshTokenInSessionStorage: window.sessionStorage.getItem('lms_session_refresh_token'),
       sessionUser: window.sessionStorage.getItem('lms_session_user_data'),
-      sessionAccessLeaks: Object.entries(window.sessionStorage).filter(
-        ([k, v]) => k.toLowerCase().includes('access') || (k === 'lms_session_user_data' && v.includes('eyJ'))
+      documentCookie: document.cookie,
+      sessionTokenLeaks: Object.entries(window.sessionStorage).filter(
+        ([k, v]) => k.toLowerCase().includes('access') || k.toLowerCase().includes('refresh') || v.includes('eyJ')
       ),
     }));
     expect(storageSnapshot.localKeys).toEqual([]);
-    expect(storageSnapshot.refreshToken).toBeTruthy();
+    expect(storageSnapshot.refreshTokenInSessionStorage).toBeNull();
+    expect(storageSnapshot.documentCookie).not.toContain('lms_refresh_token');
     expect(storageSnapshot.sessionUser).toContain(world.employee.email);
-    expect(storageSnapshot.sessionAccessLeaks).toEqual([]);
+    expect(storageSnapshot.sessionTokenLeaks).toEqual([]);
 
-    // 4. Hard browser reload rotates refresh token via live POST /api/auth/refresh & keeps session authenticated
-    const initialRefreshToken = storageSnapshot.refreshToken as string;
+    // Playwright browser cookie jar MUST contain HttpOnly; SameSite=Strict refresh cookie scoped to /api/auth
+    const cookiesAfterLogin = await page.context().cookies();
+    const initialRefreshCookie = cookiesAfterLogin.find((c) => c.name === 'lms_refresh_token');
+    expect(initialRefreshCookie).toBeDefined();
+    expect(initialRefreshCookie!.httpOnly).toBe(true);
+    expect(initialRefreshCookie!.sameSite).toBe('Strict');
+    expect(initialRefreshCookie!.path).toBe('/api/auth');
+
+    // 4. Hard browser reload rotates HttpOnly refresh cookie via live POST /api/auth/refresh & keeps session authenticated
     const refreshResponsePromise = page.waitForResponse(
       (res) => res.url().includes('/api/auth/refresh') && res.request().method() === 'POST'
     );
@@ -57,15 +73,18 @@ test.describe('Authentication, Token Lifecycle, Refresh & Role Navigation (Real 
     expect(refreshRes.status()).toBe(200);
     await expect(page.getByRole('heading', { name: 'Apply for Leave' })).toBeVisible();
 
-    const rotatedRefreshToken = await page.evaluate(() =>
-      window.sessionStorage.getItem('lms_session_refresh_token')
-    );
-    expect(rotatedRefreshToken).toBeTruthy();
-    expect(rotatedRefreshToken).not.toBe(initialRefreshToken);
+    const cookiesAfterReload = await page.context().cookies();
+    const rotatedRefreshCookie = cookiesAfterReload.find((c) => c.name === 'lms_refresh_token');
+    expect(rotatedRefreshCookie).toBeDefined();
+    expect(rotatedRefreshCookie!.value).not.toBe(initialRefreshCookie!.value);
 
-    // Consumed single-use refresh token must be rejected if replayed
+    // Consumed single-use refresh cookie must be rejected 401 if replayed
     const replayRes = await request.post('/api/auth/refresh', {
-      data: { refreshToken: initialRefreshToken },
+      headers: {
+        'X-Auth-Transport': 'cookie',
+        Cookie: `lms_refresh_token=${initialRefreshCookie!.value}`,
+      },
+      data: {},
     });
     expect(replayRes.status()).toBe(401);
 
@@ -92,9 +111,9 @@ test.describe('Authentication, Token Lifecycle, Refresh & Role Navigation (Real 
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expect(page.getByText(/403|Access Restricted|Unauthorized|do not have permission/i).first()).toBeVisible();
 
-    errors.assertClean();
+    await errors.assertClean();
 
-    // 7. Logout revokes refresh session on backend and clears Web Storage cleanly
+    // 7. Logout revokes refresh session on backend, clears HttpOnly cookie, and purges Web Storage cleanly
     await page.goto('/dashboard');
     await expect(page.locator('#main-content')).toBeVisible();
     const logoutReqPromise = page.waitForResponse(
@@ -111,9 +130,16 @@ test.describe('Authentication, Token Lifecycle, Refresh & Role Navigation (Real 
     expect(postLogoutStorage.refreshToken).toBeNull();
     expect(postLogoutStorage.sessionUser).toBeNull();
 
+    const cookiesAfterLogout = await page.context().cookies();
+    expect(cookiesAfterLogout.find((c) => c.name === 'lms_refresh_token')).toBeUndefined();
+
     // Post-logout refresh replay fails 401 and guarded reload redirects to /login
     const revokedRefreshRes = await request.post('/api/auth/refresh', {
-      data: { refreshToken: rotatedRefreshToken },
+      headers: {
+        'X-Auth-Transport': 'cookie',
+        Cookie: `lms_refresh_token=${rotatedRefreshCookie!.value}`,
+      },
+      data: {},
     });
     expect(revokedRefreshRes.status()).toBe(401);
 
@@ -151,6 +177,6 @@ test.describe('Authentication, Token Lifecycle, Refresh & Role Navigation (Real 
     await expect(page.locator('#main-content')).toBeVisible();
 
     await logoutThroughUi(page);
-    errors.assertClean();
+    await errors.assertClean();
   });
 });

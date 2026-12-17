@@ -48,6 +48,10 @@ public class EmployeeService {
     private final RoleRepository roleRepository;
     private final AuthorizationAuditService authorizationAuditService;
 
+    @Autowired(required = false)
+    @Lazy
+    private RefreshTokenService refreshTokenService;
+
     public EmployeeService(
             EmployeeRepository employeeRepository,
             DepartmentRepository departmentRepository,
@@ -183,8 +187,12 @@ public class EmployeeService {
         Employee employee = employeeRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Employee not found with id: " + id));
         employee.setStatus(status);
+        boolean isActive = "ACTIVE".equals(status);
         if (employee.getUser() != null) {
-            employee.getUser().setActive("ACTIVE".equals(status));
+            employee.getUser().setActive(isActive);
+            if (!isActive && refreshTokenService != null) {
+                refreshTokenService.deleteByUserId(employee.getUser().getId());
+            }
         }
         return EmployeeResponseDTO.fromEntity(employeeRepository.save(employee));
     }

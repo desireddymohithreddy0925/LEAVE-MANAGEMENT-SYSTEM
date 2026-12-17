@@ -69,6 +69,27 @@ public class RefreshTokenService {
         return token;
     }
 
+    /**
+     * Atomically verifies and consumes a single-use refresh token so concurrent
+     * refresh attempts for the same token allow at most one caller to succeed.
+     */
+    @Transactional(noRollbackFor = TokenRefreshException.class)
+    public void consumeToken(RefreshToken token) {
+        verifyExpiration(token);
+        if (token.getId() != null) {
+            int consumed = refreshTokenRepository.consumeValidToken(token.getId(), token.getTokenHash());
+            if (consumed != 1) {
+                throw new TokenRefreshException("Refresh token was already consumed or revoked. Please make a new signin request");
+            }
+        } else {
+            refreshTokenRepository.delete(token);
+        }
+    }
+
+    public long getRefreshTokenDurationSeconds() {
+        return refreshTokenDurationMs != null ? Math.max(0L, refreshTokenDurationMs / 1000L) : 604800L;
+    }
+
     @Transactional
     public int deleteByUserId(Long userId) {
         return refreshTokenRepository.deleteByUser(userRepository.findById(userId).get());

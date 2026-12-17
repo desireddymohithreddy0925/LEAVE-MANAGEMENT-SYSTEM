@@ -348,10 +348,18 @@ public class DateAndConcurrencyRegressionIntegrationTest {
     // SECTION 1: DATE BOUNDARIES & WORKING DAYS REGRESSION
     // =========================================================================
 
+    private LocalDate nextIntraYearStart(DayOfWeek dayOfWeek, int plusDays) {
+        LocalDate candidate = LocalDate.now().plusDays(1).with(TemporalAdjusters.next(dayOfWeek));
+        if (candidate.getYear() != candidate.plusDays(plusDays).getYear()) {
+            candidate = LocalDate.of(candidate.getYear() + 1, 1, 1).with(TemporalAdjusters.nextOrSame(dayOfWeek));
+        }
+        return candidate;
+    }
+
     @Test
     @DisplayName("Leave request crossing a single weekend (Friday to Monday) accurately counts 2 working days")
     public void testLeaveRequest_CrossingSingleWeekend_CalculatesWorkingDaysAccurately() throws Exception {
-        LocalDate friday = LocalDate.now().plusDays(1).with(TemporalAdjusters.next(DayOfWeek.FRIDAY));
+        LocalDate friday = nextIntraYearStart(DayOfWeek.FRIDAY, 3);
         LocalDate monday = friday.plusDays(3);
         assertEquals(DayOfWeek.FRIDAY, friday.getDayOfWeek());
         assertEquals(DayOfWeek.MONDAY, monday.getDayOfWeek());
@@ -378,9 +386,10 @@ public class DateAndConcurrencyRegressionIntegrationTest {
 
         LeaveBalance updatedBalance = leaveBalanceRepository
                 .findByEmployeeAndLeaveTypeAndYear(employee, annualLeaveType, friday.getYear()).orElseThrow();
+        int expectedTotal = (friday.getYear() == 2027 ? employeeBalance2027 : employeeBalance2026).getTotal();
         assertEquals(2, updatedBalance.getUsed(), "Used days must be exactly 2 for Fri-Mon leave");
-        assertEquals(18, updatedBalance.getAvailable(), "Available days must be 20 - 2 = 18");
-        assertEquals(20, updatedBalance.getTotal());
+        assertEquals(expectedTotal - 2, updatedBalance.getAvailable(), "Available days must reflect 2 working days deducted");
+        assertEquals(expectedTotal, updatedBalance.getTotal());
     }
 
     @Test
@@ -388,7 +397,7 @@ public class DateAndConcurrencyRegressionIntegrationTest {
     public void testLeaveRequest_CrossingMultipleWeekends_ExcludesAllSaturdaysAndSundays() throws Exception {
         // Next Friday to Tuesday 11 days later (12 calendar days: Fri,Sat,Sun,Mon,Tue,Wed,Thu,Fri,Sat,Sun,Mon,Tue)
         // Working days: Fri(1), Mon(2), Tue(3), Wed(4), Thu(5), Fri(6), Mon(7), Tue(8) = exactly 8 days
-        LocalDate startFriday = LocalDate.now().plusDays(1).with(TemporalAdjusters.next(DayOfWeek.FRIDAY));
+        LocalDate startFriday = nextIntraYearStart(DayOfWeek.FRIDAY, 11);
         LocalDate endTuesday = startFriday.plusDays(11);
         assertEquals(DayOfWeek.FRIDAY, startFriday.getDayOfWeek());
         assertEquals(DayOfWeek.TUESDAY, endTuesday.getDayOfWeek());
@@ -413,9 +422,10 @@ public class DateAndConcurrencyRegressionIntegrationTest {
 
         LeaveBalance updatedBalance = leaveBalanceRepository
                 .findByEmployeeAndLeaveTypeAndYear(employee, annualLeaveType, startFriday.getYear()).orElseThrow();
+        int expectedTotal = (startFriday.getYear() == 2027 ? employeeBalance2027 : employeeBalance2026).getTotal();
         assertEquals(8, updatedBalance.getUsed(), "Used days must be exactly 8 for 12 calendar days crossing 2 weekends");
-        assertEquals(12, updatedBalance.getAvailable(), "Available days must be 20 - 8 = 12");
-        assertEquals(20, updatedBalance.getTotal());
+        assertEquals(expectedTotal - 8, updatedBalance.getAvailable(), "Available days must reflect 8 working days deducted");
+        assertEquals(expectedTotal, updatedBalance.getTotal());
     }
 
     @Test

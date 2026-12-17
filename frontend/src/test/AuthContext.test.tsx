@@ -130,7 +130,8 @@ describe('AuthContext & Session Bootstrap Lifecycle', () => {
     });
     expect(getSpy).toHaveBeenCalledWith('/api/employees/me');
     expect(getStoredAccessToken()).toBe('fresh-access-token');
-    expect(getStoredRefreshToken()).toBe('fresh-refresh-token');
+    expect(getStoredRefreshToken()).toBeNull();
+    expect(sessionStorage.getItem('lms_session_refresh_token')).toBeNull();
 
     expect(screen.getByTestId('email')).toHaveTextContent('manager@company.com');
     expect(screen.getByTestId('roles')).toHaveTextContent('MANAGER,EMPLOYEE');
@@ -193,7 +194,7 @@ describe('AuthContext & Session Bootstrap Lifecycle', () => {
     expect(screen.getByTestId('employee-name')).toHaveTextContent('none');
   });
 
-  it('restores session on hard reload by rotating stored refresh token and fetching profile', async () => {
+  it('restores session on hard reload using HttpOnly cookie refresh and non-secret user metadata', async () => {
     const user = createMockUser(['HR'], { id: 20, email: 'hr@company.com' });
     const emp = createMockEmployee({
       id: 20,
@@ -202,14 +203,13 @@ describe('AuthContext & Session Bootstrap Lifecycle', () => {
       email: 'hr@company.com',
     });
 
-    // Simulate page reload: in-memory access token is empty, only sessionStorage refresh token remains
-    sessionStorage.setItem('lms_session_refresh_token', 'pre-reload-refresh-token');
+    // Simulate page reload: in-memory access token is empty, only non-secret user metadata remains
     sessionStorage.setItem('lms_session_user_data', JSON.stringify(user));
 
     const refreshSpy = vi.spyOn(axios, 'post').mockResolvedValueOnce({
       data: {
         accessToken: 'restored-access-token',
-        refreshToken: 'rotated-refresh-token',
+        refreshToken: null,
         user,
       },
     });
@@ -227,19 +227,21 @@ describe('AuthContext & Session Bootstrap Lifecycle', () => {
 
     expect(refreshSpy).toHaveBeenCalledWith(
       expect.stringMatching(/\/api\/auth\/refresh$/),
-      { refreshToken: 'pre-reload-refresh-token' },
-      expect.any(Object)
+      {},
+      expect.objectContaining({
+        withCredentials: true,
+        headers: expect.objectContaining({ 'X-Auth-Transport': 'cookie' }),
+      })
     );
     expect(getSpy).toHaveBeenCalledWith('/api/employees/me');
     expect(screen.getByTestId('authenticated')).toHaveTextContent('true');
     expect(screen.getByTestId('employee-name')).toHaveTextContent('Harper Lead');
     expect(getStoredAccessToken()).toBe('restored-access-token');
-    expect(getStoredRefreshToken()).toBe('rotated-refresh-token');
+    expect(getStoredRefreshToken()).toBeNull();
   });
 
-  it('clears persisted session cleanly when stored refresh token is expired or revoked on bootstrap', async () => {
+  it('clears persisted session cleanly when HttpOnly cookie session is expired or revoked on bootstrap', async () => {
     const user = createMockUser(['EMPLOYEE']);
-    sessionStorage.setItem('lms_session_refresh_token', 'revoked-refresh-token');
     sessionStorage.setItem('lms_session_user_data', JSON.stringify(user));
 
     const err401 = new AxiosError(
@@ -271,9 +273,10 @@ describe('AuthContext & Session Bootstrap Lifecycle', () => {
     expect(screen.getByTestId('email')).toHaveTextContent('none');
     expect(getStoredRefreshToken()).toBeNull();
     expect(getStoredAccessToken()).toBeNull();
+    expect(sessionStorage.getItem('lms_session_user_data')).toBeNull();
   });
 
-  it('calls backend /api/auth/logout with refresh token and purges client session state', async () => {
+  it('calls backend /api/auth/logout with cookie transport and purges client session state', async () => {
     const user = createMockUser(['ADMIN'], { id: 1, email: 'admin@company.com' });
     const emp = createMockEmployee({ id: 1, firstName: 'Alex', lastName: 'Admin', email: 'admin@company.com' });
 
@@ -282,7 +285,7 @@ describe('AuthContext & Session Bootstrap Lifecycle', () => {
       .mockResolvedValueOnce({
         data: {
           accessToken: 'admin-access',
-          refreshToken: 'admin-refresh',
+          refreshToken: null,
           user,
         },
       })
@@ -306,9 +309,10 @@ describe('AuthContext & Session Bootstrap Lifecycle', () => {
       expect(screen.getByTestId('authenticated')).toHaveTextContent('false');
     });
 
-    expect(postSpy).toHaveBeenNthCalledWith(2, '/api/auth/logout', { refreshToken: 'admin-refresh' });
+    expect(postSpy).toHaveBeenNthCalledWith(2, '/api/auth/logout', {});
     expect(getStoredAccessToken()).toBeNull();
     expect(getStoredRefreshToken()).toBeNull();
+    expect(sessionStorage.getItem('lms_session_user_data')).toBeNull();
     expect(screen.getByTestId('email')).toHaveTextContent('none');
     expect(screen.getByTestId('employee-name')).toHaveTextContent('none');
   });

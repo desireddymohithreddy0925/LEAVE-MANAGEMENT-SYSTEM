@@ -197,6 +197,6 @@ test.describe('Responsive Viewports, Screenshots, Overflow, Keyboard & Accessibi
     await runAccessibilityAudit(page, 'Manager Approvals (Desktop 1440)');
 
     await logoutThroughUi(page);
-    errors.assertClean();
+    await errors.assertClean();
   });
 });

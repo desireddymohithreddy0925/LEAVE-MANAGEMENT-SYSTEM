@@ -152,6 +152,6 @@ test.describe('End-to-End Multi-Role Leave Workflows (Real Production UI + Sprin
     await expect(page.getByText('days available of 20 total')).toBeVisible();
 
     await logoutThroughUi(page);
-    errors.assertClean();
+    await errors.assertClean();
   });
 });

@@ -61,6 +61,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     sendErrorResponse(response, "User account is inactive", "Account has been deactivated");
                     return;
                 }
+                if (!userDetails.isAccountNonLocked()) {
+                    String ip = getClientIp(request);
+                    auditService.logSecurityEvent(SecurityEventType.ACCOUNT_LOCKED, ip, username, "Account is locked");
+                    sendErrorResponse(response, "User account is locked", "Account has been locked");
+                    return;
+                }
 
                 UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
                         userDetails, null, userDetails.getAuthorities());
@@ -69,6 +75,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 SecurityContextHolder.getContext().setAuthentication(authentication);
             }
         } catch (ExpiredJwtException e) {
+            if (isLogoutRequest(request)) {
+                SecurityContextHolder.clearContext();
+                filterChain.doFilter(request, response);
+                return;
+            }
             String ip = getClientIp(request);
             String expiredUser = null;
             try {
@@ -81,11 +92,21 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             sendErrorResponse(response, "JWT token is expired", e.getMessage());
             return;
         } catch (org.springframework.security.core.userdetails.UsernameNotFoundException e) {
+            if (isLogoutRequest(request)) {
+                SecurityContextHolder.clearContext();
+                filterChain.doFilter(request, response);
+                return;
+            }
             String ip = getClientIp(request);
             auditService.logSecurityEvent(SecurityEventType.UNKNOWN_USER_TOKEN, ip, null, e.getMessage());
             sendErrorResponse(response, "User not found", e.getMessage());
             return;
         } catch (JwtException | IllegalArgumentException e) {
+            if (isLogoutRequest(request)) {
+                SecurityContextHolder.clearContext();
+                filterChain.doFilter(request, response);
+                return;
+            }
             String ip = getClientIp(request);
             auditService.logSecurityEvent(SecurityEventType.INVALID_TOKEN, ip, null, e.getMessage());
             sendErrorResponse(response, "Invalid JWT token", e.getMessage());
@@ -93,6 +114,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    private boolean isLogoutRequest(HttpServletRequest request) {
+        return "POST".equalsIgnoreCase(request.getMethod()) && "/api/auth/logout".equals(request.getRequestURI());
     }
 
     private void sendErrorResponse(HttpServletResponse response, String message, String details) throws IOException {

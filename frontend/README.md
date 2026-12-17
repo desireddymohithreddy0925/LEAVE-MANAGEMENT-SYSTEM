@@ -21,10 +21,10 @@ For the full endpoint-by-endpoint contract matrix, DTO schema verification, envi
   - Injects `Authorization: Bearer <accessToken>` on outgoing requests.
   - Handles `401 Unauthorized` responses via a single-flight queue calling `POST /api/auth/refresh` (skipping `/api/auth/login`, `/api/auth/register`, and `/api/auth/refresh`), retrying queued requests once refreshed or purging session state cleanly on failure.
   - Supports backend idempotency (`IdempotencyFilter`), e.g. `ApplyLeave.tsx` attaches an `Idempotency-Key` header on `POST /api/leave-requests`.
-- **Token Storage (`src/context/AuthContext.tsx` & `src/api/client.ts`)**:
-  - Access tokens are stored **in-memory only** (never in `localStorage` or `sessionStorage`).
-  - Refresh tokens (`lms_session_refresh_token`) and non-sensitive user session summaries (`lms_session_user`) are kept in tab-scoped `sessionStorage` to rehydrate sessions across same-tab reloads.
-  - Any legacy `localStorage` auth keys (`lms_access_token`, `lms_refresh_token`, `lms_user`, `accessToken`, `refreshToken`, `token`, `user`) are actively scrubbed on module load.
+- **Token Storage & Cookie Session Security (`src/context/AuthContext.tsx`, `src/api/client.ts`, `AuthCookieService.java`)**:
+  - Access tokens are stored **in-memory only** (`inMemoryAccessToken` in JS RAM; never in `localStorage`, `sessionStorage`, or non-HttpOnly cookies).
+  - Browser sessions use **`X-Auth-Transport: cookie`** + `withCredentials: true`, keeping single-use rotating refresh tokens strictly inside server-managed `HttpOnly; SameSite=Strict; Path=/api/auth` cookies (`+ Secure` when served over HTTPS or behind a trusted TLS proxy), so JS `document.cookie` and Web Storage never receive the refresh token.
+  - Ephemeral tab-scoped `sessionStorage` retains only non-sensitive user UI summaries (`lms_session_user_data`) for reload state rehydration; legacy `localStorage` and `lms_session_refresh_token` keys are actively scrubbed on module load, login, refresh, and logout, and a `sessionGeneration` guard prevents in-flight refresh responses from resurrecting logged-out sessions.
 - **Role-Based Route Guards (`src/routes/AppRoutes.tsx` & `src/routes/ProtectedRoute.tsx`)**:
   - Guards private routes by authentication state (`useAuth()`) and route-level `allowedRoles`.
 

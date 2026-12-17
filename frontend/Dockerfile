@@ -29,6 +29,7 @@ LABEL maintainer="Leave Management System Team" \
       version="1.0.0" \
       description="Production Nginx SPA container for Leave Management System Frontend"
 
+COPY security-headers.conf /etc/nginx/snippets/security-headers.conf
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=builder --chown=nginx:nginx /app/dist /usr/share/nginx/html
 

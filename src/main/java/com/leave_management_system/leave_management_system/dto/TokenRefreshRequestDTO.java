@@ -1,10 +1,8 @@
 package com.leave_management_system.leave_management_system.dto;
 
-import jakarta.validation.constraints.NotBlank;
-
 public class TokenRefreshRequestDTO {
 
-    @NotBlank(message = "Refresh token is required")
+    // Optional in request body when HttpOnly cookie transport (X-Auth-Transport: cookie) is active
     private String refreshToken;
 
     public String getRefreshToken() {

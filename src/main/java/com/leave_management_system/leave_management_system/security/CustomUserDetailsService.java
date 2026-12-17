@@ -20,6 +20,28 @@ public class CustomUserDetailsService implements UserDetailsService {
         this.userRepository = userRepository;
     }
 
+    public record AccountStatus(boolean enabled, boolean accountNonLocked) {}
+
+    public static AccountStatus evaluateAndUpdateLockState(User user, UserRepository userRepository) {
+        boolean isEnabled = user.isActive()
+                && (user.getEmployee() == null || "ACTIVE".equalsIgnoreCase(user.getEmployee().getStatus()));
+
+        boolean isAccountNonLocked = user.isAccountNonLocked();
+        if (!isAccountNonLocked
+                && user.getLockExpiresAt() != null
+                && java.time.LocalDateTime.now().isAfter(user.getLockExpiresAt())) {
+            user.setAccountNonLocked(true);
+            user.setFailedLoginAttempts(0);
+            user.setLockExpiresAt(null);
+            if (userRepository != null) {
+                userRepository.save(user);
+            }
+            isAccountNonLocked = true;
+        }
+
+        return new AccountStatus(isEnabled, isAccountNonLocked);
+    }
+
     @Override
     public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
         User user = userRepository.findByEmail(username)
@@ -37,24 +59,15 @@ public class CustomUserDetailsService implements UserDetailsService {
                 });
         });
 
-        boolean isEnabled = user.isActive() && (user.getEmployee() == null || "ACTIVE".equalsIgnoreCase(user.getEmployee().getStatus()));
-
-        boolean isAccountNonLocked = user.isAccountNonLocked();
-        if (!isAccountNonLocked && user.getLockExpiresAt() != null && java.time.LocalDateTime.now().isAfter(user.getLockExpiresAt())) {
-            user.setAccountNonLocked(true);
-            user.setFailedLoginAttempts(0);
-            user.setLockExpiresAt(null);
-            userRepository.save(user);
-            isAccountNonLocked = true;
-        }
+        AccountStatus status = evaluateAndUpdateLockState(user, userRepository);
 
         return new org.springframework.security.core.userdetails.User(
                 user.getEmail(),
                 user.getPassword(),
-                isEnabled,
+                status.enabled(),
                 true, // accountNonExpired
                 true, // credentialsNonExpired
-                isAccountNonLocked,
+                status.accountNonLocked(),
                 authorities
         );
     }

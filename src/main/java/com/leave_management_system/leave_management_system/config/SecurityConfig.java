@@ -94,7 +94,15 @@ public class SecurityConfig {
                 "https://127.0.0.1:[*]"
         ));
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Idempotency-Key", "X-Requested-With", "Accept", "Origin"));
+        configuration.setAllowedHeaders(List.of(
+                "Authorization",
+                "Content-Type",
+                "Idempotency-Key",
+                "X-Requested-With",
+                "X-Auth-Transport",
+                "Accept",
+                "Origin"
+        ));
         configuration.setExposedHeaders(List.of("Authorization", "Idempotency-Key"));
         configuration.setAllowCredentials(true);
         configuration.setMaxAge(3600L);

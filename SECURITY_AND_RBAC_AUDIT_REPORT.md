@@ -45,19 +45,19 @@ Audit Pillar                   Standard / Verification Metric                 St
 - Password change endpoints (`PUT /api/employees/me/password`, deprecated `POST /api/employees/me/change-password`, and `POST /api/auth/change-password`) validate current password authenticity before accepting new passwords (`EmployeeController.java:95,110`).
 - **Open High Defect (`BE-SEC-001`)**: `POST /api/employees` (`EmployeeService.java:83`) currently assigns literal `"ChangeMe123!"` without `PasswordEncoder.encode(...)`; queued for Phase 14 remediation (`KNOWN_ISSUES_AND_RISK_REGISTER.md`).
 
-### 2.2 Stateless Token Management
-- **Access Tokens**: Short-lived JWTs (15 minutes / 900,000 ms) signed with HMAC-SHA256 (`HS256`).
-- **Refresh Tokens**: Cryptographically secure, rotating refresh tokens stored in the database (`refresh_tokens` table) with UUID hashes, creation timestamps, expiry timestamps, and revocation flags.
-- **Immediate Invalidation on Credential Change**: When an employee changes their password, `refreshTokenService.deleteByUserId(user.getId())` immediately purges all active refresh tokens, terminating existing sessions across all devices.
+### 2.2 Session Token & Cookie Architecture *(Hardened Dec 17, 2026)*
+- **Access Tokens**: Short-lived JWTs (15 minutes / 900,000 ms) signed with HMAC-SHA256 (`HS256`), held in browser JS RAM only (never written to `localStorage` or `sessionStorage`).
+- **Refresh Tokens**: Cryptographically random UUIDs stored as SHA-256 hashes in `refresh_tokens` with atomic single-use deletion (`RefreshTokenRepository.consumeValidToken`) preventing concurrent refresh race conditions.
+- **HttpOnly Cookie Transport (`AuthCookieService`)**: Browser clients sending `X-Auth-Transport: cookie` receive `Set-Cookie: lms_refresh_token=...; HttpOnly; SameSite=Strict; Path=/api/auth; Max-Age=604800` (with `Secure` set automatically over TLS or trusted proxy `X-Forwarded-Proto: https`) while JSON `refreshToken` returns `null`; cookie refresh/logout validate custom CSRF headers (`X-Auth-Transport` / `X-Requested-With`). Non-cookie CLI/Postman API clients without `X-Auth-Transport: cookie` preserve explicit JSON `refreshToken` compatibility.
+- **Immediate Session Revocation on Account Changes**: Password changes, manual admin locks (`PUT /api/users/{id}/lock`), employee deactivation (`PATCH /api/employees/{id}/status?status=INACTIVE`), and brute-force 5x failed-login lockouts all purge active refresh tokens (`deleteByUserId`). `AuthService.refreshToken` also enforces `enabled && accountNonLocked` before issuing rotated credentials.
 
 ### 2.3 Account Lockout Defense
-- Failed login attempts are tracked per user account.
-- Upon reaching the configured threshold (**5 consecutive failures**), the account is locked for **15 minutes**.
-- Administrative unlock (`PUT /api/users/{id}/unlock`) and lock (`PUT /api/users/{id}/lock`, `UserController.java:45,52`) provide immediate manual remediation and incident containment for staff accounts (`ADMIN`, `SECURITY_EVENT_MANAGE`, `USER_LOCK_MANAGE`).
+- Failed login attempts are tracked per user account; upon reaching **5 consecutive failures**, the account is locked for **15 minutes** and all active refresh tokens are purged.
+- Administrative unlock (`PUT /api/users/{id}/unlock`) and lock (`PUT /api/users/{id}/lock`, `UserController.java:45,52`) provide immediate manual remediation and token revocation for staff accounts (`ADMIN`, `SECURITY_EVENT_MANAGE`, `USER_LOCK_MANAGE`).
 
-### 2.4 Inactive User Instant Revocation
-- `JwtAuthenticationFilter` checks `userDetails.isEnabled()` on every incoming request.
-- Deactivating an employee profile (`status = INACTIVE`) immediately invalidates their access token, returning `401 Unauthorized` on the very next HTTP request without waiting for the 15-minute JWT expiration.
+### 2.4 Inactive & Locked Account Instant JWT Revocation
+- `JwtAuthenticationFilter` enforces both `userDetails.isEnabled()` and `userDetails.isAccountNonLocked()` on every authenticated request (allowing expired/invalid JWT pass-through solely for `POST /api/auth/logout` cookie/token revocation cleanup).
+- Deactivating an employee profile or locking a user account immediately rejects existing access JWTs (`401 Unauthorized`) without waiting for 15-minute JWT expiration.
 
 ---
 

@@ -12,8 +12,8 @@ import apiClient, {
   setAuthSession,
   clearAuthSession,
   getStoredAccessToken,
-  getStoredRefreshToken,
   getStoredUser,
+  hasActiveCookieSession,
   refreshAccessToken,
   subscribeToAuthSession,
 } from '../api/client';
@@ -50,7 +50,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     return subscribeToAuthSession(() => {
       setHasAccessToken(Boolean(getStoredAccessToken()));
       setUser(getStoredUser());
-      if (!getStoredAccessToken() && !getStoredRefreshToken()) {
+      if (!hasActiveCookieSession()) {
         setEmployee(null);
       }
     });
@@ -113,7 +113,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           return;
         }
 
-        if (getStoredRefreshToken()) {
+        if (getStoredUser()) {
           await refreshAccessToken();
           if (!cancelled) {
             setUser(getStoredUser());
@@ -156,18 +156,18 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       password,
     });
 
-    const { accessToken, refreshToken, user: userData } = response.data;
-    setAuthSession(accessToken, refreshToken, userData);
+    const { accessToken, user: userData } = response.data;
+    setAuthSession(accessToken, userData);
     await fetchProfile();
     setUser(userData);
     setHasAccessToken(true);
   };
 
   const logout = async (): Promise<void> => {
-    const refreshToken = getStoredRefreshToken();
+    const hadSession = hasActiveCookieSession();
     try {
-      if (refreshToken) {
-        await apiClient.post('/api/auth/logout', { refreshToken });
+      if (hadSession) {
+        await apiClient.post('/api/auth/logout', {});
       }
     } catch {
       // Always purge local session credentials even if backend is unreachable

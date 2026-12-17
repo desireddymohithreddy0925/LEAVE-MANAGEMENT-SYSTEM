@@ -10,6 +10,7 @@ import com.leave_management_system.leave_management_system.exception.ResourceNot
 import com.leave_management_system.leave_management_system.repository.EmployeeRepository;
 import com.leave_management_system.leave_management_system.repository.RoleRepository;
 import com.leave_management_system.leave_management_system.repository.UserRepository;
+import com.leave_management_system.leave_management_system.security.CustomUserDetailsService;
 import com.leave_management_system.leave_management_system.security.JwtUtils;
 import com.leave_management_system.leave_management_system.security.SecurityEventType;
 import com.leave_management_system.leave_management_system.exception.TokenRefreshException;
@@ -103,32 +104,49 @@ public class AuthService {
         return new AuthResponseDTO(jwt, rawRefreshToken, UserResponseDTO.fromEntity(user));
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = TokenRefreshException.class)
     public AuthResponseDTO refreshToken(TokenRefreshRequestDTO request) {
         String requestRefreshToken = request.getRefreshToken();
 
-        return refreshTokenService.findByToken(requestRefreshToken)
-                .map(refreshTokenService::verifyExpiration)
-                .map(RefreshToken::getUser)
-                .map(user -> {
-                    refreshTokenService.deleteByToken(requestRefreshToken);
-
-                    String token = jwtUtils.generateTokenFromUsername(user.getEmail());
-                    
-                    String newRawRefreshToken = UUID.randomUUID().toString();
-                    refreshTokenService.createRefreshToken(user.getId(), newRawRefreshToken);
-
-                    auditService.logSecurityEvent(SecurityEventType.TOKEN_REFRESHED, null, user.getEmail(), "Token refreshed successfully");
-
-                    return new AuthResponseDTO(token, newRawRefreshToken, UserResponseDTO.fromEntity(user));
-                })
+        RefreshToken refreshToken = refreshTokenService.findByToken(requestRefreshToken)
                 .orElseThrow(() -> new TokenRefreshException("Refresh token is not in database!"));
+
+        User user = refreshToken.getUser();
+        CustomUserDetailsService.AccountStatus status =
+                CustomUserDetailsService.evaluateAndUpdateLockState(user, userRepository);
+
+        if (!status.enabled()) {
+            refreshTokenService.deleteByUserId(user.getId());
+            auditService.logSecurityEvent(SecurityEventType.INACTIVE_USER_TOKEN, null, user.getEmail(),
+                    "Refresh rejected for inactive user account");
+            throw new TokenRefreshException("User account is inactive or disabled");
+        }
+
+        if (!status.accountNonLocked()) {
+            refreshTokenService.deleteByUserId(user.getId());
+            auditService.logSecurityEvent(SecurityEventType.ACCOUNT_LOCKED, null, user.getEmail(),
+                    "Refresh rejected for locked user account");
+            throw new TokenRefreshException("User account is locked");
+        }
+
+        refreshTokenService.consumeToken(refreshToken);
+
+        String token = jwtUtils.generateTokenFromUsername(user.getEmail());
+        String newRawRefreshToken = UUID.randomUUID().toString();
+        refreshTokenService.createRefreshToken(user.getId(), newRawRefreshToken);
+
+        auditService.logSecurityEvent(SecurityEventType.TOKEN_REFRESHED, null, user.getEmail(), "Token refreshed successfully");
+
+        return new AuthResponseDTO(token, newRawRefreshToken, UserResponseDTO.fromEntity(user));
     }
 
-    @PreAuthorize("isAuthenticated()")
     public void logout(String refreshToken) {
+        String tokenOwnerEmail = refreshTokenService.findByToken(refreshToken)
+                .map(RefreshToken::getUser)
+                .map(User::getEmail)
+                .orElse(null);
         refreshTokenService.deleteByToken(refreshToken);
-        auditService.logSecurityEvent(SecurityEventType.USER_LOGOUT, null, null, "User logged out"); // Email will be auto-extracted by context
+        auditService.logSecurityEvent(SecurityEventType.USER_LOGOUT, null, tokenOwnerEmail, "User logged out");
     }
 
     @PreAuthorize("isAuthenticated()")

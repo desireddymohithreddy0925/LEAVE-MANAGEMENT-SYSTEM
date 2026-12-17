@@ -61,19 +61,23 @@ describe('apiClient & Session Token Refresh Security', () => {
     clearAuthSession();
   });
 
-  it('keeps accessToken purely in memory and stores only refreshToken & user metadata in sessionStorage', () => {
+  it('keeps accessToken strictly in memory, configures cookie transport, and never writes tokens to Web Storage', () => {
     const user = createMockUser(['EMPLOYEE']);
-    setAuthSession('mem-access-1', 'sess-refresh-1', user);
+    sessionStorage.setItem('lms_session_refresh_token', 'stale-legacy-refresh');
+    setAuthSession('mem-access-1', 'legacy-ignored-refresh', user);
 
+    expect(apiClient.defaults.withCredentials).toBe(true);
+    expect(apiClient.defaults.headers['X-Auth-Transport']).toBe('cookie');
     expect(getStoredAccessToken()).toBe('mem-access-1');
-    expect(getStoredRefreshToken()).toBe('sess-refresh-1');
+    expect(getStoredRefreshToken()).toBeNull();
     expect(getStoredUser()).toEqual(user);
 
-    // Refresh token & user metadata stored only in sessionStorage; accessToken never persisted in storage
-    expect(sessionStorage.getItem('lms_session_refresh_token')).toBe('sess-refresh-1');
+    // Only non-sensitive user UI summary stored in sessionStorage; zero tokens in sessionStorage or localStorage
+    expect(sessionStorage.getItem('lms_session_refresh_token')).toBeNull();
     expect(sessionStorage.getItem('lms_session_user_data')).toContain('employee@company.com');
     expect(localStorage.length).toBe(0);
     expect(Object.values(sessionStorage).some((val) => val.includes('mem-access-1'))).toBe(false);
+    expect(Object.values(sessionStorage).some((val) => val.includes('legacy-ignored-refresh'))).toBe(false);
 
     clearAuthSession();
     expect(getStoredAccessToken()).toBeNull();
@@ -113,14 +117,14 @@ describe('apiClient & Session Token Refresh Security', () => {
     expect(capturedHeaders[1]).toBeUndefined();
   });
 
-  it('refreshes expired token on 401, rotates session tokens, and retries the failed request', async () => {
+  it('refreshes expired token on 401 via HttpOnly cookie transport and retries the failed request', async () => {
     const user = createMockUser(['EMPLOYEE']);
-    setAuthSession('expired-access', 'refresh-token-v1', user);
+    setAuthSession('expired-access', user);
 
     const postSpy = vi.spyOn(axios, 'post').mockResolvedValueOnce({
       data: {
         accessToken: 'rotated-access-v2',
-        refreshToken: 'rotated-refresh-v2',
+        refreshToken: null,
         user,
       },
     });
@@ -141,21 +145,26 @@ describe('apiClient & Session Token Refresh Security', () => {
     expect(postSpy).toHaveBeenCalledTimes(1);
     expect(postSpy).toHaveBeenCalledWith(
       expect.stringMatching(/\/api\/auth\/refresh$/),
-      { refreshToken: 'refresh-token-v1' },
-      expect.any(Object)
+      {},
+      expect.objectContaining({
+        withCredentials: true,
+        headers: expect.objectContaining({
+          'X-Auth-Transport': 'cookie',
+        }),
+      })
     );
     expect(getStoredAccessToken()).toBe('rotated-access-v2');
-    expect(getStoredRefreshToken()).toBe('rotated-refresh-v2');
+    expect(sessionStorage.getItem('lms_session_refresh_token')).toBeNull();
     expect(adapterSpy).toHaveBeenCalledTimes(2);
   });
 
-  it('coalesces simultaneous 401 responses into a single-flight refresh request and replays all queued callers', async () => {
+  it('coalesces simultaneous 401 responses into a single-flight cookie refresh and replays all queued callers', async () => {
     const user = createMockUser(['MANAGER']);
-    setAuthSession('expired-concurrent-access', 'concurrent-refresh-v1', user);
+    setAuthSession('expired-concurrent-access', user);
 
-    let resolveRefresh!: (val: { data: { accessToken: string; refreshToken: string; user: typeof user } }) => void;
+    let resolveRefresh!: (val: { data: { accessToken: string; refreshToken: null; user: typeof user } }) => void;
     const refreshDeferred = new Promise<{
-      data: { accessToken: string; refreshToken: string; user: typeof user };
+      data: { accessToken: string; refreshToken: null; user: typeof user };
     }>((resolve) => {
       resolveRefresh = resolve;
     });
@@ -183,7 +192,7 @@ describe('apiClient & Session Token Refresh Security', () => {
     resolveRefresh({
       data: {
         accessToken: 'single-flight-access-v2',
-        refreshToken: 'single-flight-refresh-v2',
+        refreshToken: null,
         user,
       },
     });
@@ -195,7 +204,37 @@ describe('apiClient & Session Token Refresh Security', () => {
       { url: '/api/leave-balances/me', tokenUsed: 'Bearer single-flight-access-v2' },
       { url: '/api/leave-requests/me', tokenUsed: 'Bearer single-flight-access-v2' },
     ]);
-    expect(getStoredRefreshToken()).toBe('single-flight-refresh-v2');
+    expect(sessionStorage.getItem('lms_session_refresh_token')).toBeNull();
+  });
+
+  it('discards late in-flight refresh responses if clearAuthSession ran mid-flight (logout race guard)', async () => {
+    const user = createMockUser(['EMPLOYEE']);
+    setAuthSession('stale-access', user);
+
+    let resolveRefresh!: (val: { data: { accessToken: string; refreshToken: null; user: typeof user } }) => void;
+    const refreshDeferred = new Promise<{
+      data: { accessToken: string; refreshToken: null; user: typeof user };
+    }>((resolve) => {
+      resolveRefresh = resolve;
+    });
+
+    vi.spyOn(axios, 'post').mockImplementationOnce(() => refreshDeferred);
+    const inFlightRefresh = refreshAccessToken();
+
+    // User clicks logout while refresh request is still on the wire
+    clearAuthSession();
+
+    resolveRefresh({
+      data: {
+        accessToken: 'zombie-access-token',
+        refreshToken: null,
+        user,
+      },
+    });
+
+    await expect(inFlightRefresh).rejects.toThrow(/cleared/i);
+    expect(getStoredAccessToken()).toBeNull();
+    expect(getStoredUser()).toBeNull();
   });
 
   it('does not trigger token refresh for /api/auth/login or /api/auth/logout 401 responses', async () => {
@@ -226,19 +265,19 @@ describe('apiClient & Session Token Refresh Security', () => {
     await expect(apiClient.get('/api/employees/me')).rejects.toThrow();
 
     expect(getStoredAccessToken()).toBeNull();
-    expect(getStoredRefreshToken()).toBeNull();
+    expect(getStoredUser()).toBeNull();
     expect(window.location.href).toBe('/login?expired=true');
   });
 
-  it('preserves session and does not force redirect when /api/auth/refresh fails with a transient network error', async () => {
-    setAuthSession('stale-access', 'valid-refresh-token', createMockUser(['EMPLOYEE']));
+  it('preserves session user metadata and does not force redirect when /api/auth/refresh fails with a transient network error', async () => {
+    setAuthSession('stale-access', createMockUser(['EMPLOYEE']));
 
     vi.spyOn(axios, 'post').mockRejectedValueOnce(new AxiosError('Network Error', 'ERR_NETWORK'));
 
     await expect(refreshAccessToken()).rejects.toThrow('Network Error');
 
-    // Refresh token remains intact so subsequent reload/retry can recover once network returns
-    expect(getStoredRefreshToken()).toBe('valid-refresh-token');
+    // Session marker remains intact so subsequent reload/retry can recover once network returns
+    expect(getStoredUser()).not.toBeNull();
     expect(window.location.href).toBe('http://localhost:5173/dashboard');
   });
 

@@ -46,6 +46,10 @@ public class LoginTrackingService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.leave_management_system.leave_management_system.security.ClientIpResolver clientIpResolver;
 
+    @org.springframework.context.annotation.Lazy
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private RefreshTokenService refreshTokenService;
+
     public LoginTrackingService(LoginHistoryRepository loginHistoryRepository, UserRepository userRepository) {
         this.loginHistoryRepository = loginHistoryRepository;
         this.userRepository = userRepository;
@@ -101,6 +105,9 @@ public class LoginTrackingService {
                 if (attempts >= maxFailedAttempts && user.isAccountNonLocked()) {
                     user.setAccountNonLocked(false);
                     user.setLockExpiresAt(LocalDateTime.now().plusMinutes(lockoutDurationMinutes));
+                    if (refreshTokenService != null) {
+                        refreshTokenService.deleteByUserId(user.getId());
+                    }
                     if (auditService != null) {
                         auditService.logSecurityEvent(
                                 com.leave_management_system.leave_management_system.security.SecurityEventType.ACCOUNT_LOCKED,

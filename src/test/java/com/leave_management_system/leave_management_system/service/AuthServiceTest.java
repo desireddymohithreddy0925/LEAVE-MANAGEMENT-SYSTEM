@@ -173,14 +173,13 @@ public class AuthServiceTest {
         storedToken.setRevoked(false);
 
         when(refreshTokenService.findByToken("old-refresh-token")).thenReturn(Optional.of(storedToken));
-        when(refreshTokenService.verifyExpiration(storedToken)).thenReturn(storedToken);
         when(jwtUtils.generateTokenFromUsername("test@example.com")).thenReturn("new.refreshed.jwt");
 
         AuthResponseDTO response = authService.refreshToken(request);
 
         assertNotNull(response);
         assertEquals("new.refreshed.jwt", response.getAccessToken());
-        verify(refreshTokenService, times(1)).deleteByToken("old-refresh-token");
+        verify(refreshTokenService, times(1)).consumeToken(storedToken);
         verify(refreshTokenService, times(1)).createRefreshToken(eq(1L), anyString());
     }
 
@@ -193,7 +192,42 @@ public class AuthServiceTest {
         when(refreshTokenService.findByToken("missing-token")).thenReturn(Optional.empty());
 
         assertThrows(TokenRefreshException.class, () -> authService.refreshToken(request));
-        verify(refreshTokenService, never()).deleteByToken(anyString());
+        verify(refreshTokenService, never()).consumeToken(any());
+    }
+
+    @Test
+    @DisplayName("refreshToken: purges tokens and rejects inactive user")
+    void refreshToken_InactiveUser_PurgesTokensAndThrows() {
+        testUser.setActive(false);
+        TokenRefreshRequestDTO request = new TokenRefreshRequestDTO();
+        request.setRefreshToken("inactive-user-token");
+
+        RefreshToken storedToken = new RefreshToken();
+        storedToken.setUser(testUser);
+        storedToken.setExpiresAt(LocalDateTime.now().plusDays(1));
+        when(refreshTokenService.findByToken("inactive-user-token")).thenReturn(Optional.of(storedToken));
+
+        assertThrows(TokenRefreshException.class, () -> authService.refreshToken(request));
+        verify(refreshTokenService).deleteByUserId(1L);
+        verify(refreshTokenService, never()).consumeToken(any());
+    }
+
+    @Test
+    @DisplayName("refreshToken: purges tokens and rejects locked user")
+    void refreshToken_LockedUser_PurgesTokensAndThrows() {
+        testUser.setAccountNonLocked(false);
+        testUser.setLockExpiresAt(LocalDateTime.now().plusMinutes(10));
+        TokenRefreshRequestDTO request = new TokenRefreshRequestDTO();
+        request.setRefreshToken("locked-user-token");
+
+        RefreshToken storedToken = new RefreshToken();
+        storedToken.setUser(testUser);
+        storedToken.setExpiresAt(LocalDateTime.now().plusDays(1));
+        when(refreshTokenService.findByToken("locked-user-token")).thenReturn(Optional.of(storedToken));
+
+        assertThrows(TokenRefreshException.class, () -> authService.refreshToken(request));
+        verify(refreshTokenService).deleteByUserId(1L);
+        verify(refreshTokenService, never()).consumeToken(any());
     }
 
     @Test

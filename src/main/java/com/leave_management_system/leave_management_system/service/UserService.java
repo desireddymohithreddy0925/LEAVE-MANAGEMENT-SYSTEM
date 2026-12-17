@@ -23,6 +23,10 @@ public class UserService {
     @Lazy
     private AuthorizationAuditService authorizationAuditService;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    @Lazy
+    private RefreshTokenService refreshTokenService;
+
     public UserService(UserRepository userRepository, @Lazy AuditService auditService) {
         this.userRepository = userRepository;
         this.auditService = auditService;
@@ -85,6 +89,10 @@ public class UserService {
         user.setAccountNonLocked(false);
         user.setLockExpiresAt(null); // Indefinite lock until unlocked
         User saved = userRepository.save(user);
+
+        if (refreshTokenService != null) {
+            refreshTokenService.deleteByUserId(user.getId());
+        }
 
         String details = (reason != null && !reason.isBlank()) ? reason.trim() : "Manually locked by administrator";
         if (auditService != null) {

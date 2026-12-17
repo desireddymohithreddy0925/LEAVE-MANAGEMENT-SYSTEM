@@ -135,6 +135,36 @@ public class RefreshTokenServiceTest {
     }
 
     @Test
+    @DisplayName("consumeToken: atomically deletes persisted token when valid")
+    void consumeToken_AtomicSuccess_DeletesOnce() {
+        RefreshToken token = new RefreshToken();
+        token.setId(42L);
+        token.setTokenHash("hash-42");
+        token.setExpiresAt(LocalDateTime.now().plusDays(1));
+        token.setRevoked(false);
+
+        when(refreshTokenRepository.consumeValidToken(42L, "hash-42")).thenReturn(1);
+
+        assertDoesNotThrow(() -> refreshTokenService.consumeToken(token));
+        verify(refreshTokenRepository, times(1)).consumeValidToken(42L, "hash-42");
+    }
+
+    @Test
+    @DisplayName("consumeToken: throws TokenRefreshException if concurrent caller already consumed token")
+    void consumeToken_ConcurrentRace_ThrowsTokenRefreshException() {
+        RefreshToken token = new RefreshToken();
+        token.setId(42L);
+        token.setTokenHash("hash-42");
+        token.setExpiresAt(LocalDateTime.now().plusDays(1));
+        token.setRevoked(false);
+
+        when(refreshTokenRepository.consumeValidToken(42L, "hash-42")).thenReturn(0);
+
+        assertThrows(TokenRefreshException.class, () -> refreshTokenService.consumeToken(token));
+        verify(refreshTokenRepository, times(1)).consumeValidToken(42L, "hash-42");
+    }
+
+    @Test
     @DisplayName("deleteByToken: does nothing if token not found")
     void deleteByToken_NotFound_NoDelete() {
         when(refreshTokenRepository.findByTokenHash(anyString())).thenReturn(Optional.empty());

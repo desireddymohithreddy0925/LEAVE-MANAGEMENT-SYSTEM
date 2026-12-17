@@ -25,12 +25,12 @@ export interface User {
 
 export interface AuthResponse {
   accessToken: string;
-  refreshToken: string;
+  refreshToken?: string | null;
   user: User;
 }
 
 export interface TokenRefreshRequest {
-  refreshToken: string;
+  refreshToken?: string;
 }
 
 export interface LoginCredentials {
