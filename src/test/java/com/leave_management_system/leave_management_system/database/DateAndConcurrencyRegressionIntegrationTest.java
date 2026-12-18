@@ -1054,7 +1054,8 @@ public class DateAndConcurrencyRegressionIntegrationTest {
         setSecurityAuthentication(employeeUser, "EMPLOYEE", "LEAVE_CREATE", "LEAVE_VIEW_OWN", "LEAVE_CANCEL");
 
         int targetYear = LocalDate.now().getYear() + 1;
-        LocalDate start = LocalDate.of(targetYear, 6, 1).with(TemporalAdjusters.nextOrSame(DayOfWeek.MONDAY));
+        // Distinct month (July) from testConcurrentApplications (June) so composed stress runs do not self-overlap
+        LocalDate start = LocalDate.of(targetYear, 7, 1).with(TemporalAdjusters.nextOrSame(DayOfWeek.MONDAY));
         LocalDate end = start.plusDays(3); // Mon, Tue, Wed, Thu = 4 working days
 
         LeaveRequestDTO dto = new LeaveRequestDTO();

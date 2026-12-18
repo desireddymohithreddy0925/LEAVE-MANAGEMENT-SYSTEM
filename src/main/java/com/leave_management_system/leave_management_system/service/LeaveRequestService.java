@@ -50,6 +50,16 @@ public class LeaveRequestService {
     private final LeaveRequestSignoffRepository leaveRequestSignoffRepository;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private jakarta.persistence.EntityManager entityManager;
+
+    private void clearStalePersistenceContextIfClean() {
+        if (entityManager != null && entityManager.isOpen()
+                && !entityManager.unwrap(org.hibernate.Session.class).isDirty()) {
+            entityManager.clear();
+        }
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
     private java.time.Clock clock = java.time.Clock.systemDefaultZone();
 
     @PreAuthorize("permitAll()")
@@ -149,6 +159,7 @@ public class LeaveRequestService {
     }
 
     private Employee findEmployeeWithLock(Long id) {
+        clearStalePersistenceContextIfClean();
         return employeeRepository.findByIdWithPessimisticLock(id)
                 .or(() -> employeeRepository.findById(id))
                 .orElseThrow(() -> new ResourceNotFoundException("Employee not found"));
@@ -348,6 +359,7 @@ public class LeaveRequestService {
     }
 
     private LeaveRequest findLeaveRequestWithLock(Long id) {
+        clearStalePersistenceContextIfClean();
         return leaveRequestRepository.findByIdWithPessimisticLock(id)
                 .or(() -> leaveRequestRepository.findById(id))
                 .orElseThrow(() -> new ResourceNotFoundException("Leave request not found"));
@@ -553,6 +565,9 @@ public class LeaveRequestService {
                         "Leave request cannot span across multiple calendar years. Please submit separate requests for each year.");
             }
             long requestedDays = calculateWorkingDays(leaveRequest.getStartDate(), leaveRequest.getEndDate());
+            if (leaveRequest.getEmployee() != null && leaveRequest.getEmployee().getId() != null) {
+                employeeRepository.findByIdWithPessimisticLock(leaveRequest.getEmployee().getId());
+            }
             int leaveYear = leaveRequest.getStartDate().getYear();
             LeaveBalance balance = leaveBalanceRepository
                     .findByEmployeeAndLeaveTypeAndYearWithLock(leaveRequest.getEmployee(), leaveRequest.getLeaveType(), leaveYear)

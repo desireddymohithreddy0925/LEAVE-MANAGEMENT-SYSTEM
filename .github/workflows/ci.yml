@@ -24,26 +24,11 @@ permissions:
 
 jobs:
   # ============================================================================
-  # 1. Build, Compile & Automated Test Suite (Unit & Integration)
+  # 1. Build, Compile & Automated Test Suite (Unit & Integration - H2 Profile)
   # ============================================================================
   build-and-test:
     name: Build & Automated Tests
     runs-on: ubuntu-latest
-
-    services:
-      postgres:
-        image: postgres:15-alpine
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: secret
-          POSTGRES_DB: leave_management_test_pg
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
 
     steps:
       - name: Checkout Repository
@@ -78,6 +63,68 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: surefire-test-reports
+          path: target/surefire-reports/
+          retention-days: 14
+
+  # ============================================================================
+  # 1b. Dedicated PostgreSQL Integration, Migration & Concurrency Suite
+  # ============================================================================
+  postgres-integration-tests:
+    name: PostgreSQL Integration & Migration Tests
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: secret
+          POSTGRES_DB: leave_management_test_pg
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Stop Host PostgreSQL Service (Prevent Port Collision)
+        run: sudo systemctl stop postgresql.service || true
+
+      - name: Install PostgreSQL Client Tools (psql, pg_dump, pg_restore)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+          pg_isready -h localhost -p 5432 -U postgres
+
+      - name: Set up JDK 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: maven
+
+      - name: Cache Maven Wrapper Distribution
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/wrapper
+          key: ${{ runner.os }}-maven-wrapper-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+
+      - name: Ensure Maven Wrapper Executable
+        run: chmod +x ./mvnw
+
+      - name: Verify All @Tag("postgres") Suites, Clean/Existing DB Migrations & Real-HTTP Concurrency
+        run: ./mvnw test -B -Dgroups=postgres -DexcludedGroups=
+
+      - name: Publish PostgreSQL Surefire Test Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: postgres-surefire-reports
           path: target/surefire-reports/
           retention-days: 14
 
@@ -381,7 +428,7 @@ jobs:
   publish-image:
     name: Publish Image to GHCR
     runs-on: ubuntu-latest
-    needs: [docker-compose-e2e, postman-api-tests, frontend-tests]
+    needs: [docker-compose-e2e, postman-api-tests, frontend-tests, postgres-integration-tests]
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
 
     steps:

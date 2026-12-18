@@ -365,4 +365,48 @@ class LeaveRequestControllerTest {
 
         verify(leaveRequestService).getLeaveRequestSignoffs(10L);
     }
+
+    @Test
+    @DisplayName("PUT /api/leave-requests/{id}/cancel - Retries transient lock conflict and succeeds")
+    void cancelLeaveRequest_RetriesTransientLockConflict() throws Exception {
+        LeaveResponseDTO dto = new LeaveResponseDTO();
+        dto.setId(10L);
+        dto.setStatus(LeaveStatus.CANCELLED);
+
+        when(leaveRequestService.cancelLeaveRequest(10L))
+                .thenThrow(new org.springframework.dao.CannotAcquireLockException("deadlock detected"))
+                .thenReturn(dto);
+
+        mockMvc.perform(put("/api/leave-requests/10/cancel"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(10))
+                .andExpect(jsonPath("$.status").value("CANCELLED"));
+
+        verify(leaveRequestService, times(2)).cancelLeaveRequest(10L);
+    }
+
+    @Test
+    @DisplayName("PUT /api/leave-requests/{id}/reject - Retries optimistic lock conflict and succeeds")
+    void rejectLeaveRequest_RetriesOptimisticLockConflict() throws Exception {
+        RejectRequestDTO body = new RejectRequestDTO();
+        body.setReason("Staffing shortage");
+
+        LeaveResponseDTO dto = new LeaveResponseDTO();
+        dto.setId(10L);
+        dto.setStatus(LeaveStatus.REJECTED);
+        dto.setRejectionReason("Staffing shortage");
+
+        when(leaveRequestService.rejectLeaveRequest(10L, "Staffing shortage"))
+                .thenThrow(new org.springframework.orm.ObjectOptimisticLockingFailureException("LeaveRequest", 10L))
+                .thenReturn(dto);
+
+        mockMvc.perform(put("/api/leave-requests/10/reject")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(body)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(10))
+                .andExpect(jsonPath("$.status").value("REJECTED"));
+
+        verify(leaveRequestService, times(2)).rejectLeaveRequest(10L, "Staffing shortage");
+    }
 }

@@ -4,16 +4,22 @@ import com.leave_management_system.leave_management_system.service.AuditService;
 import org.aspectj.lang.JoinPoint;
 import org.aspectj.lang.annotation.AfterReturning;
 import org.aspectj.lang.annotation.Aspect;
-import org.aspectj.lang.reflect.MethodSignature;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 import java.lang.reflect.Method;
 
+/**
+ * Persists audit entries after the target service method succeeds. Ordered strictly
+ * outer to {@code @Transactional} ({@link Ordered#LOWEST_PRECEDENCE}) so commit-time
+ * lock or constraint failures roll back before {@code @AfterReturning} fires.
+ */
 @Aspect
 @Component
+@Order(Ordered.LOWEST_PRECEDENCE - 1)
 public class AuditAspect {
 
     private static final Logger log = LoggerFactory.getLogger(AuditAspect.class);

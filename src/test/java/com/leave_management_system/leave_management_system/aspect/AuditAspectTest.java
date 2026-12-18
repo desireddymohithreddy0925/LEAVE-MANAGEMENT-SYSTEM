@@ -11,7 +11,12 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.lang.annotation.Annotation;
 
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
+
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -77,5 +82,12 @@ public class AuditAspectTest {
                 .when(auditService).logAction(anyString(), anyString(), any(), any(), any());
 
         assertDoesNotThrow(() -> auditAspect.logAuditActivity(joinPoint, auditAction, null));
+    }
+
+    @Test
+    void auditAspect_IsOrderedOuterToDefaultTransactionalAdvisor() {
+        Order order = AuditAspect.class.getAnnotation(Order.class);
+        assertNotNull(order, "AuditAspect must declare explicit @Order so it runs outside @Transactional commit");
+        assertEquals(Ordered.LOWEST_PRECEDENCE - 1, order.value());
     }
 }

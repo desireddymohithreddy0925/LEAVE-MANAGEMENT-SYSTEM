@@ -23,6 +23,14 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.time.LocalDate;
 import java.util.List;
+import jakarta.persistence.EntityManager;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.dao.PessimisticLockingFailureException;
+import jakarta.persistence.OptimisticLockException;
+import jakarta.persistence.PessimisticLockException;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import java.util.function.Supplier;
 import org.springframework.security.core.Authentication;
 import com.leave_management_system.leave_management_system.security.SecurityAuthorizationService;
 
@@ -35,10 +43,48 @@ public class LeaveRequestController {
     private final LeaveRequestService leaveRequestService;
     private final SecurityAuthorizationService securityService;
 
+    @Autowired(required = false)
+    private EntityManager entityManager;
+
     public LeaveRequestController(LeaveRequestService leaveRequestService,
             SecurityAuthorizationService securityService) {
         this.leaveRequestService = leaveRequestService;
         this.securityService = securityService;
+    }
+
+    /**
+     * Clears any pre-existing read-only OSIV L1 entities populated during @PreAuthorize
+     * checks so subsequent @Transactional SELECT ... FOR UPDATE queries always read fresh
+     * committed database state and retries start from a clean persistence context.
+     */
+    private void clearStalePersistenceContext() {
+        if (entityManager != null && entityManager.isOpen() && !TransactionSynchronizationManager.isActualTransactionActive()) {
+            entityManager.clear();
+        }
+    }
+
+    private LeaveResponseDTO executeWithLockRetry(Supplier<LeaveResponseDTO> action, int maxAttempts, long baseBackoffMs) {
+        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+            clearStalePersistenceContext();
+            try {
+                return action.get();
+            } catch (ObjectOptimisticLockingFailureException |
+                     OptimisticLockException |
+                     PessimisticLockingFailureException |
+                     PessimisticLockException ex) {
+                clearStalePersistenceContext();
+                if (attempt == maxAttempts) {
+                    throw ex;
+                }
+                try {
+                    Thread.sleep(baseBackoffMs * attempt);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    throw ex;
+                }
+            }
+        }
+        return action.get();
     }
 
     @PreAuthorize("hasAuthority('LEAVE_CREATE')")
@@ -73,26 +119,7 @@ public class LeaveRequestController {
                             });
         }
 
-        int maxAttempts = 3;
-        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
-            try {
-                return leaveRequestService.createLeaveRequest(dto);
-            } catch (org.springframework.orm.ObjectOptimisticLockingFailureException |
-                     jakarta.persistence.OptimisticLockException |
-                     org.springframework.dao.PessimisticLockingFailureException |
-                     jakarta.persistence.PessimisticLockException ex) {
-                if (attempt == maxAttempts) {
-                    throw ex;
-                }
-                try {
-                    Thread.sleep(30L * attempt);
-                } catch (InterruptedException ie) {
-                    Thread.currentThread().interrupt();
-                    throw ex;
-                }
-            }
-        }
-        return leaveRequestService.createLeaveRequest(dto);
+        return executeWithLockRetry(() -> leaveRequestService.createLeaveRequest(dto), 3, 30L);
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -211,26 +238,7 @@ public class LeaveRequestController {
             @ApiResponse(responseCode = "404", description = "Leave request not found")
     })
     public LeaveResponseDTO approveLeaveRequest(@PathVariable Long id) {
-        int maxAttempts = 3;
-        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
-            try {
-                return leaveRequestService.approveLeaveRequest(id);
-            } catch (org.springframework.orm.ObjectOptimisticLockingFailureException |
-                     jakarta.persistence.OptimisticLockException |
-                     org.springframework.dao.PessimisticLockingFailureException |
-                     jakarta.persistence.PessimisticLockException ex) {
-                if (attempt == maxAttempts) {
-                    throw ex;
-                }
-                try {
-                    Thread.sleep(40L * attempt);
-                } catch (InterruptedException ie) {
-                    Thread.currentThread().interrupt();
-                    throw ex;
-                }
-            }
-        }
-        return leaveRequestService.approveLeaveRequest(id);
+        return executeWithLockRetry(() -> leaveRequestService.approveLeaveRequest(id), 3, 40L);
     }
 
     @PreAuthorize("@securityService.canRejectLeaveRequest(authentication, #id)")
@@ -249,7 +257,7 @@ public class LeaveRequestController {
         String effectiveReason = (reason != null && !reason.trim().isEmpty())
                 ? reason.trim()
                 : (body != null ? body.getReason() : null);
-        return leaveRequestService.rejectLeaveRequest(id, effectiveReason);
+        return executeWithLockRetry(() -> leaveRequestService.rejectLeaveRequest(id, effectiveReason), 3, 40L);
     }
 
     @PreAuthorize("@securityService.canCancelLeaveRequest(authentication, #id)")
@@ -262,7 +270,7 @@ public class LeaveRequestController {
             @ApiResponse(responseCode = "404", description = "Leave request not found")
     })
     public LeaveResponseDTO cancelLeaveRequest(@PathVariable Long id) {
-        return leaveRequestService.cancelLeaveRequest(id);
+        return executeWithLockRetry(() -> leaveRequestService.cancelLeaveRequest(id), 3, 40L);
     }
 
     @PreAuthorize("@securityService.canViewLeaveRequest(authentication, #id)")

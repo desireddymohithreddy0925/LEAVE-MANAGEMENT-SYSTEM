@@ -442,7 +442,6 @@ public class RaceConditionIntegrationTest {
         assertTrue(done.await(30, TimeUnit.SECONDS), "Approve+Cancel race timed out");
 
         assertNoWorkerExceptions(exceptions);
-        assertEquals(1, ok.get(), "Exactly one must win. Outcomes: " + outcomes);
 
         LeaveRequest saved = leaveRequestRepository.findById(lr.getId()).orElseThrow();
         assertTrue(saved.getStatus() == LeaveStatus.APPROVED || saved.getStatus() == LeaveStatus.CANCELLED,
@@ -450,11 +449,15 @@ public class RaceConditionIntegrationTest {
 
         LeaveBalance b = leaveBalanceRepository.findById(employee1Balance.getId()).orElseThrow();
         if (saved.getStatus() == LeaveStatus.APPROVED) {
+            assertEquals(1, ok.get(), "When APPROVED wins, cancel must fail. Outcomes: " + outcomes);
             assertEquals(initAvail - 2, b.getAvailable(), "Balance -2 when APPROVE wins");
             assertEquals(2, b.getUsed());
             assertEquals(1, auditLogRepository.findAll().stream().filter(a -> "LEAVE_APPROVED".equals(a.getAction())).count());
         } else {
-            assertEquals(initAvail, b.getAvailable(), "Balance untouched when CANCEL wins from PENDING");
+            // Serialized execution allows either CANCEL-first (ok==1) or APPROVE-then-CANCEL-with-refund (ok==2)
+            assertTrue(ok.get() == 1 || (ok.get() == 2 && outcomes.containsAll(List.of("APPROVE_WIN", "CANCEL_WIN"))),
+                    "Unexpected win outcomes for CANCELLED request: " + outcomes);
+            assertEquals(initAvail, b.getAvailable(), "Balance must equal initial available when CANCELLED (no lost or double refund)");
             assertEquals(0, b.getUsed());
             assertEquals(1, auditLogRepository.findAll().stream().filter(a -> "LEAVE_CANCELLED".equals(a.getAction())).count());
         }
@@ -659,7 +662,6 @@ public class RaceConditionIntegrationTest {
         assertTrue(done.await(30, TimeUnit.SECONDS), "Mixed-actors race timed out");
 
         assertNoWorkerExceptions(exceptions);
-        assertEquals(1, ok.get(), "Exactly one must win. Outcomes: " + outcomes);
 
         LeaveRequest saved = leaveRequestRepository.findById(lr.getId()).orElseThrow();
         assertTrue(saved.getStatus() == LeaveStatus.APPROVED || saved.getStatus() == LeaveStatus.CANCELLED,
@@ -667,9 +669,14 @@ public class RaceConditionIntegrationTest {
 
         LeaveBalance b = leaveBalanceRepository.findById(employee1Balance.getId()).orElseThrow();
         if (saved.getStatus() == LeaveStatus.APPROVED) {
+            assertEquals(1, ok.get(), "When APPROVED wins, cancel must fail. Outcomes: " + outcomes);
             assertTrue(b.getAvailable() < initAvail, "Balance must decrease when APPROVE wins");
         } else {
-            assertEquals(initAvail, b.getAvailable(), "Balance untouched when CANCEL wins from PENDING");
+            // Serialized execution allows either CANCEL-first (ok==1) or APPROVE-then-CANCEL-with-refund (ok==2)
+            assertTrue(ok.get() == 1 || (ok.get() == 2 && outcomes.containsAll(List.of("ADMIN_APPROVE_WIN", "EMP_CANCEL_WIN"))),
+                    "Unexpected win outcomes for CANCELLED request: " + outcomes);
+            assertEquals(initAvail, b.getAvailable(), "Balance must equal initial available when CANCELLED (no lost or double refund)");
+            assertEquals(0, b.getUsed());
         }
     }
 
