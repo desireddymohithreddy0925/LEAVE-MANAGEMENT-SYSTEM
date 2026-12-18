@@ -95,11 +95,23 @@ jobs:
       - name: Stop Host PostgreSQL Service (Prevent Port Collision)
         run: sudo systemctl stop postgresql.service || true
 
-      - name: Install PostgreSQL Client Tools (psql, pg_dump, pg_restore)
+      - name: Install PostgreSQL 15 Client Tools (Match Server Major Version)
         run: |
           sudo apt-get update
-          sudo apt-get install -y postgresql-client
-          pg_isready -h localhost -p 5432 -U postgres
+          if ! apt-cache show postgresql-client-15 >/dev/null 2>&1; then
+            sudo apt-get install -y curl ca-certificates gnupg
+            sudo install -d /usr/share/postgresql-common/pgdg
+            sudo curl -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc --fail https://www.postgresql.org/media/keys/ACCC4CF8.asc
+            codename=$(. /etc/os-release && echo "$VERSION_CODENAME")
+            echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt ${codename}-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+            sudo apt-get update
+          fi
+          sudo apt-get install -y postgresql-client-15
+          echo "/usr/lib/postgresql/15/bin" >> "$GITHUB_PATH"
+          echo "PG_BIN_DIR=/usr/lib/postgresql/15/bin" >> "$GITHUB_ENV"
+          /usr/lib/postgresql/15/bin/pg_dump --version
+          /usr/lib/postgresql/15/bin/psql --version
+          /usr/lib/postgresql/15/bin/pg_isready -h localhost -p 5432 -U postgres
 
       - name: Set up JDK 21 (Temurin)
         uses: actions/setup-java@v4

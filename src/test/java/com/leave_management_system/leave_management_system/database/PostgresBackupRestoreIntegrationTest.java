@@ -258,7 +258,7 @@ public class PostgresBackupRestoreIntegrationTest {
 
         log.info("[STEP 2] Executing pg_dump from [{}] to [{}]", SOURCE_DB, dumpFile.getAbsolutePath());
 
-        String pgDumpPath = resolveBinary("pg_dump");
+        String pgDumpPath = PostgresBinaryResolver.resolveBinary("pg_dump", jdbcTemplate);
         ProcessBuilder dumpPb = new ProcessBuilder(
                 pgDumpPath,
                 "-h", PG_HOST,
@@ -297,7 +297,7 @@ public class PostgresBackupRestoreIntegrationTest {
         // -----------------------------------------------------------------------------------------
         log.info("[STEP 3] Provisioning separate clean PostgreSQL database [{}]", CLEAN_RESTORE_DB);
 
-        String psqlPath = resolveBinary("psql");
+        String psqlPath = PostgresBinaryResolver.resolveBinary("psql", jdbcTemplate);
         executePsqlCommand(psqlPath, "postgres", "DROP DATABASE IF EXISTS " + CLEAN_RESTORE_DB + ";");
         executePsqlCommand(psqlPath, "postgres", "CREATE DATABASE " + CLEAN_RESTORE_DB + " OWNER " + PG_USER + ";");
 
@@ -506,23 +506,6 @@ public class PostgresBackupRestoreIntegrationTest {
         if (exitCode != 0) {
             throw new RuntimeException("psql command failed with exit code " + exitCode + ": " + output);
         }
-    }
-
-    private String resolveBinary(String binaryName) {
-        String[] possiblePaths = {
-                "/opt/homebrew/opt/postgresql@17/bin/" + binaryName,
-                "/opt/homebrew/bin/" + binaryName,
-                "/usr/local/bin/" + binaryName,
-                "/usr/bin/" + binaryName,
-                binaryName
-        };
-        for (String p : possiblePaths) {
-            File f = new File(p);
-            if (f.exists() && f.canExecute()) {
-                return f.getAbsolutePath();
-            }
-        }
-        return binaryName;
     }
 
     private String readProcessOutput(Process process) throws IOException {

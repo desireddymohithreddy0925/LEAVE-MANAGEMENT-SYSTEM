@@ -126,7 +126,7 @@ public class PostgresRollbackRecoveryValidationIntegrationTest {
         // PHASE 1: Seed Pre-Deployment Baseline Dataset in Active Database
         // -----------------------------------------------------------------------------------------
         log.info("[PHASE 1] Seeding pre-deployment baseline in active database [{}] (Suffix: {})", ACTIVE_SOURCE_DB, runSuffix);
-        String psqlPath = resolveBinary("psql");
+        String psqlPath = PostgresBinaryResolver.resolveBinary("psql", jdbcTemplate);
         executePsqlCommand(psqlPath, ACTIVE_SOURCE_DB, "DROP TABLE IF EXISTS deployment_failure_marker;");
 
         Department engDept = new Department();
@@ -475,7 +475,7 @@ public class PostgresRollbackRecoveryValidationIntegrationTest {
     }
 
     private void executePgDump(String dbName, File outputFile) throws Exception {
-        String pgDumpPath = resolveBinary("pg_dump");
+        String pgDumpPath = PostgresBinaryResolver.resolveBinary("pg_dump", jdbcTemplate);
         ProcessBuilder pb = new ProcessBuilder(
                 pgDumpPath,
                 "-h", PG_HOST,
@@ -536,23 +536,6 @@ public class PostgresRollbackRecoveryValidationIntegrationTest {
         if (code != 0) {
             throw new RuntimeException("psql command failed with code " + code + ": " + out);
         }
-    }
-
-    private String resolveBinary(String binaryName) {
-        String[] possiblePaths = {
-                "/opt/homebrew/opt/postgresql@17/bin/" + binaryName,
-                "/opt/homebrew/bin/" + binaryName,
-                "/usr/local/bin/" + binaryName,
-                "/usr/bin/" + binaryName,
-                binaryName
-        };
-        for (String p : possiblePaths) {
-            File f = new File(p);
-            if (f.exists() && f.canExecute()) {
-                return f.getAbsolutePath();
-            }
-        }
-        return binaryName;
     }
 
     private String readProcessOutput(Process process) throws IOException {
