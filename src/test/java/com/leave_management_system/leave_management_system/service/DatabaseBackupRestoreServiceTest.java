@@ -1,5 +1,7 @@
 package com.leave_management_system.leave_management_system.service;
 
+import com.leave_management_system.leave_management_system.database.PostgresCliSupport;
+import com.leave_management_system.leave_management_system.dto.DatabaseBackupResponseDTO;
 import com.leave_management_system.leave_management_system.dto.DatabaseBackupValidationDTO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -112,6 +114,95 @@ class DatabaseBackupRestoreServiceTest {
     void restoreBackup_RejectsPathTraversal() {
         assertThrows(IllegalArgumentException.class, () ->
                 backupService.restoreBackup("../../secret.sql", null));
+    }
+
+    @Test
+    @DisplayName("PostgreSQL branch uses native pg_dump/psql flow instead of H2 SCRIPT/RUNSCRIPT SQL")
+    void postgresBranch_DoesNotExecuteH2SqlCommands() throws Exception {
+        when(dataSource.getConnection()).thenReturn(connection);
+        when(connection.getMetaData()).thenReturn(metaData);
+        when(metaData.getDatabaseProductName()).thenReturn("PostgreSQL");
+        when(metaData.getURL()).thenReturn("jdbc:postgresql://db-host:5433/lms_prod?sslmode=require");
+        when(metaData.getUserName()).thenReturn("lms_user");
+
+        String originalBinProp = System.getProperty("pg.bin.dir");
+        try {
+            // Point pg.bin.dir to an empty temp dir with missing executables or non-executable stub
+            Path fakeBin = tempDir.resolve("fake-pg-bin");
+            java.nio.file.Files.createDirectories(fakeBin);
+            Path fakePgDump = fakeBin.resolve("pg_dump");
+            java.nio.file.Files.writeString(fakePgDump, "#!/bin/sh\necho 'mock pg_dump failure' >&2\nexit 2\n");
+            fakePgDump.toFile().setExecutable(true);
+            System.setProperty("pg.bin.dir", fakeBin.toString());
+
+            RuntimeException ex = assertThrows(RuntimeException.class, () ->
+                    backupService.createBackup("pg_native_check"));
+            assertTrue(ex.getMessage().contains("exited with code 2"),
+                    "Expected native pg_dump failure instead of H2 SCRIPT execution: " + ex.getMessage());
+            verify(jdbcTemplate, never()).execute(anyString());
+        } finally {
+            if (originalBinProp == null) {
+                System.clearProperty("pg.bin.dir");
+            } else {
+                System.setProperty("pg.bin.dir", originalBinProp);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("PostgreSQL native pg_dump stub succeeds and records DATABASE_BACKUP_CREATED audit")
+    void postgresBranch_CreateBackup_SucceedsAndWritesAuditWhenPgDumpSucceeds() throws Exception {
+        when(dataSource.getConnection()).thenReturn(connection);
+        when(connection.getMetaData()).thenReturn(metaData);
+        when(metaData.getDatabaseProductName()).thenReturn("PostgreSQL");
+        when(metaData.getURL()).thenReturn("jdbc:postgresql://localhost:5432/leave_management_test_pg");
+        when(metaData.getUserName()).thenReturn("postgres");
+
+        String originalBinProp = System.getProperty("pg.bin.dir");
+        try {
+            Path stubBin = tempDir.resolve("stub-pg-bin");
+            java.nio.file.Files.createDirectories(stubBin);
+            Path stubPgDump = stubBin.resolve("pg_dump");
+            java.nio.file.Files.writeString(stubPgDump,
+                    "#!/bin/sh\n" +
+                    "for arg in \"$@\"; do\n" +
+                    "  case \"$arg\" in --file=*) out=\"${arg#--file=}\"; echo '-- PostgreSQL dump' > \"$out\"; echo 'SET statement_timeout = 0;' >> \"$out\";; esac\n" +
+                    "done\n" +
+                    "exit 0\n");
+            stubPgDump.toFile().setExecutable(true);
+            System.setProperty("pg.bin.dir", stubBin.toString());
+
+            DatabaseBackupResponseDTO dto = backupService.createBackup("pg_native_ok");
+            assertEquals("SUCCESS", dto.getStatus());
+            assertEquals("PostgreSQL", dto.getDatabaseProductName());
+            assertEquals(64, dto.getSha256Checksum().length());
+            verify(jdbcTemplate, never()).execute(anyString());
+            verify(auditService).logAction(eq("DATABASE_BACKUP_CREATED"), eq("DATABASE"), isNull(), isNull(), contains("pg_native_ok"));
+        } finally {
+            if (originalBinProp == null) {
+                System.clearProperty("pg.bin.dir");
+            } else {
+                System.setProperty("pg.bin.dir", originalBinProp);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("PostgresCliSupport parses PostgreSQL JDBC URLs safely with default and explicit ports")
+    void parseJdbcUrl_ParsesHostPortDatabaseAndUser() {
+        PostgresCliSupport.PostgresConnectionInfo infoDefault =
+                PostgresCliSupport.parseJdbcUrl("jdbc:postgresql://pg-primary/leave_management_db?sslmode=verify-full", "appuser");
+        assertEquals("pg-primary", infoDefault.host());
+        assertEquals(5432, infoDefault.port());
+        assertEquals("leave_management_db", infoDefault.databaseName());
+        assertEquals("appuser", infoDefault.username());
+
+        PostgresCliSupport.PostgresConnectionInfo infoCustom =
+                PostgresCliSupport.parseJdbcUrl("jdbc:postgresql://127.0.0.1:55432/clean_db", "");
+        assertEquals("127.0.0.1", infoCustom.host());
+        assertEquals(55432, infoCustom.port());
+        assertEquals("clean_db", infoCustom.databaseName());
+        assertEquals("postgres", infoCustom.username());
     }
 }
 

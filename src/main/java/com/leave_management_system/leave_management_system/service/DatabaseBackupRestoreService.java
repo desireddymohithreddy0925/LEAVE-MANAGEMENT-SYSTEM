@@ -1,5 +1,6 @@
 package com.leave_management_system.leave_management_system.service;
 
+import com.leave_management_system.leave_management_system.database.PostgresCliSupport;
 import com.leave_management_system.leave_management_system.dto.DatabaseBackupResponseDTO;
 import com.leave_management_system.leave_management_system.dto.DatabaseBackupValidationDTO;
 import com.leave_management_system.leave_management_system.dto.DatabaseRestoreResponseDTO;
@@ -16,12 +17,15 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileReader;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.sql.Connection;
+import java.sql.DatabaseMetaData;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -31,6 +35,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.Pattern;
 
 /**
@@ -48,6 +53,12 @@ public class DatabaseBackupRestoreService {
     private final DataSource dataSource;
     private final AuditService auditService;
     private final Path backupDirectory;
+
+    @Value("${spring.datasource.username:}")
+    private String configuredUsername = "";
+
+    @Value("${spring.datasource.password:}")
+    private String configuredPassword = "";
 
     @Autowired
     public DatabaseBackupRestoreService(JdbcTemplate jdbcTemplate,
@@ -91,14 +102,15 @@ public class DatabaseBackupRestoreService {
                 targetFile.delete();
             }
 
-            if (dbProductName.toUpperCase().contains("H2")) {
+            if (isH2Database(dbProductName)) {
                 // H2 SQL export with DROP statements to support complete atomic restore
                 String exportSql = "SCRIPT DROP TO '" + targetFile.getAbsolutePath().replace("'", "''") + "'";
                 jdbcTemplate.execute(exportSql);
+            } else if (isPostgresDatabase(dbProductName)) {
+                executePostgresDump(targetFile);
             } else {
-                // Generic / PostgreSQL export execution or script trigger
-                String exportSql = "SCRIPT DROP TO '" + targetFile.getAbsolutePath().replace("'", "''") + "'";
-                jdbcTemplate.execute(exportSql);
+                throw new UnsupportedOperationException(
+                        "Unsupported database product for SQL backup: " + dbProductName);
             }
 
             if (!targetFile.exists() || targetFile.length() == 0) {
@@ -125,6 +137,9 @@ public class DatabaseBackupRestoreService {
                     "SUCCESS"
             );
         } catch (Exception e) {
+            if (targetFile.exists()) {
+                targetFile.delete();
+            }
             log.error("Error creating database backup {}: {}", fileName, e.getMessage(), e);
             throw new RuntimeException("Database backup execution failed: " + e.getMessage(), e);
         }
@@ -204,12 +219,13 @@ public class DatabaseBackupRestoreService {
         try (BufferedReader reader = new BufferedReader(new FileReader(targetFile))) {
             String line;
             int linesRead = 0;
-            while ((line = reader.readLine()) != null && linesRead < 50) {
+            while ((line = reader.readLine()) != null && linesRead < 200) {
                 linesRead++;
-                String trimmed = line.trim().toUpperCase();
+                String trimmed = line.trim().toUpperCase(Locale.ROOT);
                 if (trimmed.startsWith("CREATE ") || trimmed.startsWith("INSERT ") ||
                     trimmed.startsWith("SET ") || trimmed.startsWith("DROP ") ||
-                    trimmed.startsWith("ALTER ") || trimmed.startsWith("--")) {
+                    trimmed.startsWith("ALTER ") || trimmed.startsWith("SELECT ") ||
+                    trimmed.startsWith("--")) {
                     hasSqlStatements = true;
                     break;
                 }
@@ -261,12 +277,14 @@ public class DatabaseBackupRestoreService {
         log.warn("EXECUTING FULL DATABASE RESTORE from file [{}] on database target [{}]", fileName, dbProductName);
 
         try {
-            if (dbProductName.toUpperCase().contains("H2")) {
+            if (isH2Database(dbProductName)) {
                 String runScriptSql = "RUNSCRIPT FROM '" + targetFile.getAbsolutePath().replace("'", "''") + "'";
                 jdbcTemplate.execute(runScriptSql);
+            } else if (isPostgresDatabase(dbProductName)) {
+                executePostgresRestore(targetFile);
             } else {
-                String runScriptSql = "RUNSCRIPT FROM '" + targetFile.getAbsolutePath().replace("'", "''") + "'";
-                jdbcTemplate.execute(runScriptSql);
+                throw new UnsupportedOperationException(
+                        "Unsupported database product for SQL restore: " + dbProductName);
             }
 
             log.info("Database successfully restored from backup file: {}", fileName);
@@ -328,6 +346,109 @@ public class DatabaseBackupRestoreService {
         } catch (NoSuchAlgorithmException | IOException e) {
             throw new RuntimeException("Failed to calculate SHA-256 for file " + file.getName(), e);
         }
+    }
+
+    private boolean isH2Database(String dbProductName) {
+        return dbProductName != null && dbProductName.toUpperCase(Locale.ROOT).contains("H2");
+    }
+
+    private boolean isPostgresDatabase(String dbProductName) {
+        return dbProductName != null && dbProductName.toUpperCase(Locale.ROOT).contains("POSTGRES");
+    }
+
+    private void executePostgresDump(File targetFile) throws Exception {
+        PostgresCliSupport.PostgresConnectionInfo info = resolvePostgresConnectionInfo();
+        String pgDumpBin = PostgresCliSupport.resolveBinary("pg_dump", dataSource);
+        runPostgresProcess(
+                pgDumpBin,
+                List.of(
+                        pgDumpBin,
+                        "-h", info.host(),
+                        "-p", String.valueOf(info.port()),
+                        "-U", info.username(),
+                        "-d", info.databaseName(),
+                        "--clean",
+                        "--if-exists",
+                        "--format=plain",
+                        "--no-owner",
+                        "--no-privileges",
+                        "--file=" + targetFile.getAbsolutePath()
+                )
+        );
+    }
+
+    private void executePostgresRestore(File targetFile) throws Exception {
+        PostgresCliSupport.PostgresConnectionInfo info = resolvePostgresConnectionInfo();
+        String psqlBin = PostgresCliSupport.resolveBinary("psql", dataSource);
+        runPostgresProcess(
+                psqlBin,
+                List.of(
+                        psqlBin,
+                        "-h", info.host(),
+                        "-p", String.valueOf(info.port()),
+                        "-U", info.username(),
+                        "-d", info.databaseName(),
+                        "-f", targetFile.getAbsolutePath(),
+                        "-v", "ON_ERROR_STOP=1"
+                )
+        );
+    }
+
+    private PostgresCliSupport.PostgresConnectionInfo resolvePostgresConnectionInfo() throws Exception {
+        try (Connection conn = dataSource.getConnection()) {
+            DatabaseMetaData meta = conn.getMetaData();
+            String url = meta.getURL();
+            String user = (configuredUsername != null && !configuredUsername.isBlank())
+                    ? configuredUsername
+                    : meta.getUserName();
+            return PostgresCliSupport.parseJdbcUrl(url, user);
+        }
+    }
+
+    private void runPostgresProcess(String toolName, List<String> command) throws Exception {
+        ProcessBuilder pb = new ProcessBuilder(command);
+        String password = resolvePassword();
+        if (password != null && !password.isBlank()) {
+            pb.environment().put("PGPASSWORD", password);
+        }
+        pb.redirectErrorStream(true);
+        Process process = pb.start();
+        String output;
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
+            StringBuilder sb = new StringBuilder();
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (sb.length() < 4000) {
+                    sb.append(line).append('\n');
+                }
+            }
+            output = sb.toString();
+        }
+        int exitCode = process.waitFor();
+        if (exitCode != 0) {
+            throw new IllegalStateException(toolName + " exited with code " + exitCode + ": " + output.trim());
+        }
+    }
+
+    private String resolvePassword() {
+        if (configuredPassword != null && !configuredPassword.isBlank()) {
+            return configuredPassword;
+        }
+        if (dataSource != null) {
+            try {
+                Method getPassword = dataSource.getClass().getMethod("getPassword");
+                Object value = getPassword.invoke(dataSource);
+                if (value instanceof String str && !str.isBlank()) {
+                    return str;
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        String pgPassword = System.getenv("PGPASSWORD");
+        if (pgPassword != null && !pgPassword.isBlank()) {
+            return pgPassword;
+        }
+        return System.getenv("DB_PASSWORD");
     }
 
     private String getDatabaseProductName() {

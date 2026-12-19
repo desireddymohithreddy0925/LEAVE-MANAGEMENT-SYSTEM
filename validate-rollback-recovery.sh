@@ -48,19 +48,24 @@ SNAPSHOT_SIZE=$(wc -c < "$SNAPSHOT_FILE" | tr -d ' ')
 SNAPSHOT_LINES=$(wc -l < "$SNAPSHOT_FILE" | tr -d ' ')
 echo -e "${YELLOW}Pre-deployment snapshot: ${BOLD}${SNAPSHOT_FILE}${NC} (${SNAPSHOT_SIZE} bytes, ${SNAPSHOT_LINES} lines)"
 
-# 2. Resolve psql Binary
+# 2. Resolve psql Binary (Respect PG_BIN_DIR first, then PATH, then common installs)
 PSQL_BIN=""
-for candidate in /opt/homebrew/opt/postgresql@17/bin/psql /opt/homebrew/bin/psql /usr/local/bin/psql /usr/bin/psql psql; do
-    if command -v "$candidate" >/dev/null 2>&1; then
-        PSQL_BIN="$candidate"
-        break
-    fi
-done
+if [ -n "${PG_BIN_DIR:-}" ] && [ -x "${PG_BIN_DIR}/psql" ]; then
+    PSQL_BIN="${PG_BIN_DIR}/psql"
+else
+    for candidate in psql /usr/lib/postgresql/15/bin/psql /usr/lib/postgresql/16/bin/psql /usr/lib/postgresql/17/bin/psql /opt/homebrew/opt/postgresql@17/bin/psql /opt/homebrew/opt/postgresql@15/bin/psql /opt/homebrew/bin/psql /usr/local/bin/psql /usr/bin/psql; do
+        if command -v "$candidate" >/dev/null 2>&1; then
+            PSQL_BIN="$(command -v "$candidate")"
+            break
+        fi
+    done
+fi
 
 if [ -z "$PSQL_BIN" ]; then
-    echo -e "${RED}${BOLD}[ERROR] psql client not found in PATH.${NC}"
+    echo -e "${RED}${BOLD}[ERROR] psql client not found in PATH or PG_BIN_DIR.${NC}"
     exit 1
 fi
+echo -e "${YELLOW}Using psql binary: ${BOLD}${PSQL_BIN}${NC} ($("$PSQL_BIN" --version))"
 
 export PGPASSWORD="$PG_PASSWORD"
 
@@ -114,16 +119,18 @@ if [ "$CHANGELOG_COUNT" -lt 25 ] || [ "$LOCK_STATUS" = "t" ]; then
 fi
 echo -e "${GREEN}  ✓ Pillar 2: Liquibase State PASSED (${CHANGELOG_COUNT} changesets, lock released).${NC}"
 
-# Pillar 3: Referential Integrity & Active Foreign Keys
+# Pillar 3: Referential Integrity, Foreign Keys & Constraints
 FK_COUNT=$("$PSQL_BIN" -h "$PG_HOST" -p "$PG_PORT" -U "$PG_USER" -d "$STAGING_DB" -t -A -c \
     "SELECT COUNT(*) FROM pg_constraint WHERE contype = 'f' AND connamespace = 'public'::regnamespace;")
-echo -e "  [Pillar 3: Foreign Keys] Active FK constraints: ${BOLD}${FK_COUNT}${NC}"
-if [ "$FK_COUNT" -lt 20 ]; then
-    echo -e "${RED}${BOLD}  ✗ [PILLAR 3 FAILED] Insufficient foreign keys (${FK_COUNT}).${NC}"
+UK_COUNT=$("$PSQL_BIN" -h "$PG_HOST" -p "$PG_PORT" -U "$PG_USER" -d "$STAGING_DB" -t -A -c \
+    "SELECT COUNT(*) FROM pg_constraint WHERE contype = 'u' AND connamespace = 'public'::regnamespace;")
+echo -e "  [Pillar 3: Constraints] Active FKs: ${BOLD}${FK_COUNT}${NC}, Unique Constraints: ${BOLD}${UK_COUNT}${NC}"
+if [ "$FK_COUNT" -lt 20 ] || [ "$UK_COUNT" -lt 1 ]; then
+    echo -e "${RED}${BOLD}  ✗ [PILLAR 3 FAILED] Insufficient constraints (FKs=${FK_COUNT}, UKs=${UK_COUNT}).${NC}"
     echo -e "${RED}${BOLD}  SAFETY GATE ACTIVATED: DO NOT SWITCH APPLICATION TO THIS DATABASE!${NC}"
     exit 1
 fi
-echo -e "${GREEN}  ✓ Pillar 3: Referential Integrity PASSED (${FK_COUNT} active foreign keys).${NC}"
+echo -e "${GREEN}  ✓ Pillar 3: Referential Integrity PASSED (${FK_COUNT} active FKs, ${UK_COUNT} unique constraints).${NC}"
 
 # Pillar 4: Encrypted Records Integrity (ENC: prefix verification)
 ENC_PHONE_COUNT=$("$PSQL_BIN" -h "$PG_HOST" -p "$PG_PORT" -U "$PG_USER" -d "$STAGING_DB" -t -A -c \

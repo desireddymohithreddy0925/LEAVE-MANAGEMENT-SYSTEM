@@ -95,10 +95,10 @@ jobs:
       - name: Stop Host PostgreSQL Service (Prevent Port Collision)
         run: sudo systemctl stop postgresql.service || true
 
-      - name: Install PostgreSQL 15 Client Tools (Match Server Major Version)
+      - name: Install PostgreSQL 15 Tools & Isolated Server Binaries
         run: |
           sudo apt-get update
-          if ! apt-cache show postgresql-client-15 >/dev/null 2>&1; then
+          if ! apt-cache show postgresql-client-15 >/dev/null 2>&1 || ! apt-cache show postgresql-15 >/dev/null 2>&1; then
             sudo apt-get install -y curl ca-certificates gnupg
             sudo install -d /usr/share/postgresql-common/pgdg
             sudo curl -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc --fail https://www.postgresql.org/media/keys/ACCC4CF8.asc
@@ -106,11 +106,15 @@ jobs:
             echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt ${codename}-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
             sudo apt-get update
           fi
-          sudo apt-get install -y postgresql-client-15
+          sudo mkdir -p /etc/postgresql-common/createcluster.d
+          echo "create_main_cluster = false" | sudo tee /etc/postgresql-common/createcluster.d/no-default-cluster.conf >/dev/null
+          sudo apt-get install -y postgresql-client-15 postgresql-15
+          sudo systemctl stop 'postgresql*' || true
           echo "/usr/lib/postgresql/15/bin" >> "$GITHUB_PATH"
           echo "PG_BIN_DIR=/usr/lib/postgresql/15/bin" >> "$GITHUB_ENV"
           /usr/lib/postgresql/15/bin/pg_dump --version
           /usr/lib/postgresql/15/bin/psql --version
+          /usr/lib/postgresql/15/bin/initdb --version
           /usr/lib/postgresql/15/bin/pg_isready -h localhost -p 5432 -U postgres
 
       - name: Set up JDK 21 (Temurin)
