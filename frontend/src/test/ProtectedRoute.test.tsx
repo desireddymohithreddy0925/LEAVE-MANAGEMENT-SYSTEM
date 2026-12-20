@@ -76,12 +76,12 @@ describe('ProtectedRoute & Role-Based Guard Enforcement', () => {
     expect(screen.queryByTestId('protected-content')).not.toBeInTheDocument();
   });
 
-  it('blocks authenticated user lacking required role with HTTP 403 Unauthorized screen', () => {
+  it('blocks authenticated user lacking required role with HTTP 403 Unauthorized screen', async () => {
     mockAuthState = createMockAuthValue(['EMPLOYEE']);
 
     renderProtectedRouter('/protected', ['ADMIN', 'SECURITY_OFFICER']);
 
-    expect(screen.getByText('HTTP 403 Forbidden')).toBeInTheDocument();
+    expect(await screen.findByText('HTTP 403 Forbidden')).toBeInTheDocument();
     expect(screen.getByText('Access Authorization Restricted')).toBeInTheDocument();
     expect(screen.getByText('EMPLOYEE')).toBeInTheDocument();
     expect(screen.queryByTestId('protected-content')).not.toBeInTheDocument();

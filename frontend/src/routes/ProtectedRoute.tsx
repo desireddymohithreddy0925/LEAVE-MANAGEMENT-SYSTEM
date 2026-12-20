@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import LoadingSpinner from '../components/common/LoadingSpinner';
-import Unauthorized from '../pages/Unauthorized';
 import { RoleType } from '../types';
+
+const Unauthorized = lazy(() => import('../pages/Unauthorized'));
 
 interface ProtectedRouteProps {
   children: React.ReactElement;
@@ -24,7 +25,11 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, allowe
 
   // If specific roles are required, verify user has at least one of them
   if (allowedRoles && allowedRoles.length > 0 && !hasAnyRole(allowedRoles)) {
-    return <Unauthorized allowedRoles={allowedRoles as string[]} />;
+    return (
+      <Suspense fallback={<LoadingSpinner message="Loading authorization notice..." minHeight="60vh" />}>
+        <Unauthorized allowedRoles={allowedRoles as string[]} />
+      </Suspense>
+    );
   }
 
   return children;

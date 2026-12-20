@@ -78,7 +78,10 @@ export const LeaveApprovals: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  // Loading & cache refs to avoid redundant backend fetches across client-side tab switches
   const hasLoadedRef = useRef(false);
+  const loadedScopeKeyRef = useRef<string | null>(null);
+  const loadedExtraStatusesRef = useRef<Set<string>>(new Set());
 
   // Filters & Pagination
   const [activeTab, setActiveTab] = useState<ApprovalTabFilter>('PENDING_QUEUE');
@@ -102,53 +105,94 @@ export const LeaveApprovals: React.FC = () => {
   const useOrganizationQueue = isHR || isAdmin || !isManager;
 
   const fetchTeamRequests = useCallback(
-    async (isRefresh = false) => {
+    async (isRefresh = false, incrementalTabSwitch = false) => {
+      const scopeKey = useOrganizationQueue ? `ORG:${selectedYear}` : 'MANAGER';
+      const isHistoryTab =
+        activeTab === 'APPROVED' || activeTab === 'REJECTED' || activeTab === 'CANCELLED';
+
+      if (incrementalTabSwitch && !isRefresh && loadedScopeKeyRef.current === scopeKey) {
+        // Scoped managers receive their entire team history in one request (filtered client-side)
+        if (!useOrganizationQueue) {
+          return;
+        }
+        // Global HR/Admin approvers already hold PENDING/PARTIALLY_APPROVED + recent unfiltered rows
+        if (!isHistoryTab || loadedExtraStatusesRef.current.has(activeTab)) {
+          return;
+        }
+      }
+
       if (isRefresh) setRefreshing(true);
       else if (!hasLoadedRef.current) setLoading(true);
       setErrorMsg(null);
 
       try {
-        let fetched: LeaveRequest[] = [];
         if (!useOrganizationQueue) {
           const res = await apiClient.get<LeaveRequest[]>('/api/managers/me/leave-requests');
-          fetched = res.data || [];
+          const sorted = [...(res.data || [])].sort((a, b) =>
+            (b.appliedAt || b.startDate || '').localeCompare(a.appliedAt || a.startDate || '')
+          );
+          loadedScopeKeyRef.current = scopeKey;
+          loadedExtraStatusesRef.current = new Set();
+          hasLoadedRef.current = true;
+          setRequests(sorted);
         } else {
           // Global approvers (HR / ADMIN) fetch organization-wide queue via LEAVE_VIEW_ALL
           const yearParams =
             selectedYear !== 'ALL'
               ? { startDate: `${selectedYear}-01-01`, endDate: `${selectedYear}-12-31` }
               : {};
-          const requestsToRun = [
-            apiClient.get<Page<LeaveRequest>>('/api/leave-requests', {
-              params: { status: 'PENDING', page: 0, size: 100, sort: 'appliedAt,desc', ...yearParams },
-            }),
-            apiClient.get<Page<LeaveRequest>>('/api/leave-requests', {
-              params: { status: 'PARTIALLY_APPROVED', page: 0, size: 100, sort: 'appliedAt,desc', ...yearParams },
-            }),
-            apiClient.get<Page<LeaveRequest>>('/api/leave-requests', {
-              params: { page: 0, size: 100, sort: 'appliedAt,desc', ...yearParams },
-            }),
-          ];
-          if (activeTab === 'APPROVED' || activeTab === 'REJECTED' || activeTab === 'CANCELLED') {
-            requestsToRun.push(
+
+          const needFullScopeReload = isRefresh || loadedScopeKeyRef.current !== scopeKey;
+          if (needFullScopeReload) {
+            const requestsToRun = [
               apiClient.get<Page<LeaveRequest>>('/api/leave-requests', {
-                params: { status: activeTab, page: 0, size: 100, sort: 'appliedAt,desc', ...yearParams },
-              })
+                params: { status: 'PENDING', page: 0, size: 100, sort: 'appliedAt,desc', ...yearParams },
+              }),
+              apiClient.get<Page<LeaveRequest>>('/api/leave-requests', {
+                params: { status: 'PARTIALLY_APPROVED', page: 0, size: 100, sort: 'appliedAt,desc', ...yearParams },
+              }),
+              apiClient.get<Page<LeaveRequest>>('/api/leave-requests', {
+                params: { page: 0, size: 100, sort: 'appliedAt,desc', ...yearParams },
+              }),
+            ];
+            const nextStatuses = new Set<string>();
+            if (isHistoryTab) {
+              nextStatuses.add(activeTab);
+              requestsToRun.push(
+                apiClient.get<Page<LeaveRequest>>('/api/leave-requests', {
+                  params: { status: activeTab, page: 0, size: 100, sort: 'appliedAt,desc', ...yearParams },
+                })
+              );
+            }
+            const responses = await Promise.all(requestsToRun);
+            const mergedMap = new Map<number, LeaveRequest>();
+            responses.forEach((resp) => {
+              (resp.data?.content || []).forEach((item) => mergedMap.set(item.id, item));
+            });
+            const sorted = Array.from(mergedMap.values()).sort((a, b) =>
+              (b.appliedAt || b.startDate || '').localeCompare(a.appliedAt || a.startDate || '')
             );
+            loadedScopeKeyRef.current = scopeKey;
+            loadedExtraStatusesRef.current = nextStatuses;
+            hasLoadedRef.current = true;
+            setRequests(sorted);
+          } else if (isHistoryTab && !loadedExtraStatusesRef.current.has(activeTab)) {
+            // Incremental load for a previously unvisited history tab without re-fetching PENDING queues
+            const res = await apiClient.get<Page<LeaveRequest>>('/api/leave-requests', {
+              params: { status: activeTab, page: 0, size: 100, sort: 'appliedAt,desc', ...yearParams },
+            });
+            loadedExtraStatusesRef.current.add(activeTab);
+            setRequests((prev) => {
+              const mergedMap = new Map<number, LeaveRequest>();
+              prev.forEach((item) => mergedMap.set(item.id, item));
+              (res.data?.content || []).forEach((item) => mergedMap.set(item.id, item));
+              return Array.from(mergedMap.values()).sort((a, b) =>
+                (b.appliedAt || b.startDate || '').localeCompare(a.appliedAt || a.startDate || '')
+              );
+            });
           }
-          const responses = await Promise.all(requestsToRun);
-          const mergedMap = new Map<number, LeaveRequest>();
-          responses.forEach((resp) => {
-            (resp.data?.content || []).forEach((item) => mergedMap.set(item.id, item));
-          });
-          fetched = Array.from(mergedMap.values());
         }
 
-        const sorted = [...fetched].sort((a, b) =>
-          (b.appliedAt || b.startDate || '').localeCompare(a.appliedAt || a.startDate || '')
-        );
-        hasLoadedRef.current = true;
-        setRequests(sorted);
         if (isRefresh) showSuccess('Approval queue synchronized with backend.');
       } catch (err: unknown) {
         const parsed = parseApiError(err, 'Unable to load team leave requests. Please retry.');
@@ -167,7 +211,7 @@ export const LeaveApprovals: React.FC = () => {
   );
 
   useEffect(() => {
-    fetchTeamRequests(false);
+    fetchTeamRequests(false, true);
   }, [fetchTeamRequests]);
 
   const currentYear = new Date().getFullYear();

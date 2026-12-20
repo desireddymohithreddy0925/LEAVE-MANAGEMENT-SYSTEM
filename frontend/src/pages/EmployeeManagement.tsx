@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Avatar,
@@ -123,6 +123,9 @@ export const EmployeeManagement: React.FC = () => {
     return () => clearTimeout(timer);
   }, [searchInput]);
 
+  const candidateManagersRef = useRef<Employee[]>([]);
+  const directorySeqRef = useRef<number>(0);
+
   const loadReferenceData = useCallback(async () => {
     try {
       const [deptRes, allEmployees] = await Promise.all([
@@ -130,6 +133,7 @@ export const EmployeeManagement: React.FC = () => {
         fetchAllEmployeesDirectory(),
       ]);
       setDepartments(deptRes.data || []);
+      candidateManagersRef.current = allEmployees;
       setCandidateManagers(allEmployees);
     } catch {
       // Directory fetch handles primary error reporting
@@ -138,6 +142,7 @@ export const EmployeeManagement: React.FC = () => {
 
   const fetchDirectory = useCallback(
     async (isRefresh = false) => {
+      const requestSeq = ++directorySeqRef.current;
       if (isRefresh) setRefreshing(true);
       else setLoading(true);
       setErrorMsg(null);
@@ -153,6 +158,7 @@ export const EmployeeManagement: React.FC = () => {
             params.search = debouncedSearch;
           }
           const res = await apiClient.get<Page<Employee>>('/api/employees', { params });
+          if (requestSeq !== directorySeqRef.current) return;
           setEmployees(res.data?.content || []);
           setTotalElements(res.data?.totalElements ?? (res.data?.content?.length || 0));
         } else if (departmentFilter !== 'ALL') {
@@ -160,22 +166,30 @@ export const EmployeeManagement: React.FC = () => {
           const res = await apiClient.get<Employee[]>(
             `/api/departments/${departmentFilter}/employees`
           );
+          if (requestSeq !== directorySeqRef.current) return;
           const list = res.data || [];
           setEmployees(list);
           setTotalElements(list.length);
         } else {
-          // When filtering by employment status across all departments, load the full directory
-          // so client-side status filtering & pagination span every page rather than only page 0.
-          const list = await fetchAllEmployeesDirectory();
+          // Reuse already-loaded full employee directory on status switches unless explicitly refreshing
+          const list =
+            !isRefresh && candidateManagersRef.current.length > 0
+              ? candidateManagersRef.current
+              : await fetchAllEmployeesDirectory();
+          if (requestSeq !== directorySeqRef.current) return;
+          candidateManagersRef.current = list;
           setEmployees(list);
           setTotalElements(list.length);
         }
       } catch (err) {
+        if (requestSeq !== directorySeqRef.current) return;
         const parsed = parseApiError(err, 'Failed to load employee directory.');
         setErrorMsg(parsed.message);
       } finally {
-        setLoading(false);
-        setRefreshing(false);
+        if (requestSeq === directorySeqRef.current) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
     },
     [departmentFilter, statusFilter, page, rowsPerPage, sortOption, debouncedSearch]

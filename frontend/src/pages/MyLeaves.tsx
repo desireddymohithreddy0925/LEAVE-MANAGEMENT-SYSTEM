@@ -80,12 +80,16 @@ export const MyLeaves: React.FC = () => {
   const [cancelTarget, setCancelTarget] = useState<LeaveRequest | null>(null);
   const [cancelling, setCancelling] = useState<boolean>(false);
   const isCancellingRef = useRef<boolean>(false);
+  const hasLoadedRef = useRef<boolean>(false);
+  const fetchSeqRef = useRef<number>(0);
 
   const currentYear = new Date().getFullYear();
   const yearOptions = useMemo(() => [currentYear + 1, currentYear, currentYear - 1, currentYear - 2], [currentYear]);
 
   const fetchLeaves = useCallback(
-    async (isInitial = false) => {
+    async (isInitialOverride?: boolean) => {
+      const requestSeq = ++fetchSeqRef.current;
+      const isInitial = isInitialOverride ?? !hasLoadedRef.current;
       if (isInitial) {
         setLoading(true);
       } else {
@@ -107,24 +111,28 @@ export const MyLeaves: React.FC = () => {
         }
 
         const response = await apiClient.get<Page<LeaveRequest>>('/api/leave-requests/me', { params });
+        if (requestSeq !== fetchSeqRef.current) return;
+        hasLoadedRef.current = true;
         setRequests(response.data?.content || []);
         setTotalElements(response.data?.totalElements ?? (response.data?.content?.length || 0));
       } catch (err: unknown) {
+        if (requestSeq !== fetchSeqRef.current) return;
         const parsed = parseApiError(err, 'Unable to retrieve your leave history. Please try again.');
         setErrorMsg(parsed.message);
         setRequests([]);
         setTotalElements(0);
       } finally {
-        setLoading(false);
-        setFetchingPage(false);
+        if (requestSeq === fetchSeqRef.current) {
+          setLoading(false);
+          setFetchingPage(false);
+        }
       }
     },
     [page, rowsPerPage, selectedTab, selectedYear]
   );
 
   useEffect(() => {
-    fetchLeaves(loading);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    fetchLeaves();
   }, [fetchLeaves]);
 
   // Client-side search across loaded page results

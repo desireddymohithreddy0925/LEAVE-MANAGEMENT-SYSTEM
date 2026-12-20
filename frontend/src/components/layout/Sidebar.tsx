@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useCallback, useMemo } from 'react';
 import {
   Drawer,
   List,
@@ -37,7 +37,7 @@ interface SidebarProps {
   onClose: () => void;
 }
 
-export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onClose }) => {
+export const Sidebar: React.FC<SidebarProps> = React.memo(({ mobileOpen, onClose }) => {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, roles, hasAnyRole, logout } = useAuth();
@@ -51,66 +51,79 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onClose }) => {
   const isSecurityOnlyUser =
     hasAnyRole(['SECURITY_OFFICER']) && !hasAnyRole(['ADMIN', 'HR', 'MANAGER', 'EMPLOYEE']);
 
-  const navItems = isSecurityOnlyUser
-    ? [{ text: 'My Profile', path: '/profile', icon: <PersonOutlineOutlinedIcon /> }]
-    : [
-        { text: 'Overview', path: '/dashboard', icon: <DashboardOutlinedIcon /> },
-        { text: 'Apply for Leave', path: '/apply-leave', icon: <EventAvailableOutlinedIcon /> },
-        { text: 'My Leave History', path: '/my-leaves', icon: <HistoryOutlinedIcon /> },
-        { text: 'My Profile', path: '/profile', icon: <PersonOutlineOutlinedIcon /> },
-        { text: 'Org Hierarchy', path: '/hierarchy', icon: <AccountTreeOutlinedIcon /> },
-      ];
+  const navItems = useMemo(
+    () =>
+      isSecurityOnlyUser
+        ? [{ text: 'My Profile', path: '/profile', icon: <PersonOutlineOutlinedIcon /> }]
+        : [
+            { text: 'Overview', path: '/dashboard', icon: <DashboardOutlinedIcon /> },
+            { text: 'Apply for Leave', path: '/apply-leave', icon: <EventAvailableOutlinedIcon /> },
+            { text: 'My Leave History', path: '/my-leaves', icon: <HistoryOutlinedIcon /> },
+            { text: 'My Profile', path: '/profile', icon: <PersonOutlineOutlinedIcon /> },
+            { text: 'Org Hierarchy', path: '/hierarchy', icon: <AccountTreeOutlinedIcon /> },
+          ],
+    [isSecurityOnlyUser]
+  );
 
-  const managementItems = [
-    ...(canAccessManager
-      ? [{ text: 'Manager Dashboard', path: '/manager', icon: <SupervisorAccountOutlinedIcon /> }]
-      : []),
-    ...(canApproveLeaves
-      ? [{ text: 'Leave Approvals', path: '/manager/approvals', icon: <FactCheckOutlinedIcon /> }]
-      : []),
-    ...(canViewOrganization
-      ? [
-          { text: 'Employees', path: '/employees', icon: <PeopleOutlineOutlinedIcon /> },
-          { text: 'Departments', path: '/departments', icon: <BusinessOutlinedIcon /> },
-        ]
-      : []),
-  ];
+  const managementItems = useMemo(
+    () => [
+      ...(canAccessManager
+        ? [{ text: 'Manager Dashboard', path: '/manager', icon: <SupervisorAccountOutlinedIcon /> }]
+        : []),
+      ...(canApproveLeaves
+        ? [{ text: 'Leave Approvals', path: '/manager/approvals', icon: <FactCheckOutlinedIcon /> }]
+        : []),
+      ...(canViewOrganization
+        ? [
+            { text: 'Employees', path: '/employees', icon: <PeopleOutlineOutlinedIcon /> },
+            { text: 'Departments', path: '/departments', icon: <BusinessOutlinedIcon /> },
+          ]
+        : []),
+    ],
+    [canAccessManager, canApproveLeaves, canViewOrganization]
+  );
 
-  const adminItems = [
-    ...(canAccessSecurityGovernance
-      ? [{ text: 'Admin Dashboard', path: '/admin', icon: <ShieldOutlinedIcon /> }]
-      : []),
-    ...(canManageLeaveConfig
-      ? [
-          { text: 'Leave Types', path: '/admin/leave-types', icon: <CategoryOutlinedIcon /> },
-          {
-            text: 'Leave Balances',
-            path: '/admin/leave-balances',
-            icon: <AccountBalanceWalletOutlinedIcon />,
-          },
-        ]
-      : []),
-    ...(canAccessSecurityGovernance
-      ? [
-          {
-            text: isAdminUser ? 'Roles & Permissions' : 'Account Lockouts',
-            path: '/admin/roles-permissions',
-            icon: <SecurityOutlinedIcon />,
-          },
-        ]
-      : []),
-  ];
+  const adminItems = useMemo(
+    () => [
+      ...(canAccessSecurityGovernance
+        ? [{ text: 'Admin Dashboard', path: '/admin', icon: <ShieldOutlinedIcon /> }]
+        : []),
+      ...(canManageLeaveConfig
+        ? [
+            { text: 'Leave Types', path: '/admin/leave-types', icon: <CategoryOutlinedIcon /> },
+            {
+              text: 'Leave Balances',
+              path: '/admin/leave-balances',
+              icon: <AccountBalanceWalletOutlinedIcon />,
+            },
+          ]
+        : []),
+      ...(canAccessSecurityGovernance
+        ? [
+            {
+              text: isAdminUser ? 'Roles & Permissions' : 'Account Lockouts',
+              path: '/admin/roles-permissions',
+              icon: <SecurityOutlinedIcon />,
+            },
+          ]
+        : []),
+    ],
+    [canAccessSecurityGovernance, canManageLeaveConfig, isAdminUser]
+  );
 
-  const handleNavigation = (path: string) => {
-    navigate(path);
-    onClose();
-  };
+  const handleNavigation = useCallback(
+    (path: string) => {
+      navigate(path);
+      onClose();
+    },
+    [navigate, onClose]
+  );
 
-  const handleLogout = async () => {
+  const handleLogout = useCallback(async () => {
     await logout();
     navigate('/login');
     onClose();
-  };
+  }, [logout, navigate, onClose]);
 
   const renderNavItem = (item: { text: string; path: string; icon: React.ReactNode }) => {
     const isSelected = location.pathname === item.path;
@@ -341,6 +354,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onClose }) => {
       </Drawer>
     </Box>
   );
-};
+});
 
 export default Sidebar;

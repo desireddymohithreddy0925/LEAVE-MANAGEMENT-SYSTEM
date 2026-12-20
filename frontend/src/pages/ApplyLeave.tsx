@@ -69,6 +69,8 @@ export const ApplyLeave: React.FC = () => {
   // Synchronous ref lock + persistent Idempotency-Key per logical submission to prevent duplicate submissions
   const isSubmittingRef = useRef<boolean>(false);
   const idempotencyKeyRef = useRef<string>(generateIdempotencyKey());
+  const leaveTypesLoadedRef = useRef<boolean>(false);
+  const balancesByYearCacheRef = useRef<Map<number, LeaveBalance[]>>(new Map());
 
   const todayStr = useMemo(() => getLocalIsoDate(), []);
   const currentYear = useMemo(() => new Date().getFullYear(), []);
@@ -94,37 +96,64 @@ export const ApplyLeave: React.FC = () => {
       });
   }, []);
 
-  const loadFormDependencies = React.useCallback(async () => {
-    setLoadingData(true);
-    setLoadError(null);
-    try {
-      const [typesRes, balancesRes] = await Promise.all([
-        apiClient.get<LeaveType[]>('/api/leave-types?active=true'),
-        fetchBalancesForYear(targetYear),
-      ]);
+  const loadFormDependencies = React.useCallback(
+    async (forceReload = false) => {
+      const needLeaveTypes = forceReload || !leaveTypesLoadedRef.current;
+      const cachedBalances = !forceReload
+        ? balancesByYearCacheRef.current.get(targetYear)
+        : undefined;
 
-      const activeTypes = typesRes.data || [];
-      setLeaveTypes(activeTypes);
-      setBalances(balancesRes.data || []);
-
-      if (activeTypes.length > 0) {
-        setSelectedTypeId((prev) => prev || activeTypes[0].id);
+      if (!needLeaveTypes && cachedBalances) {
+        setBalances(cachedBalances);
+        setLoadingData(false);
+        setLoadError(null);
+        return;
       }
-    } catch (err) {
-      const parsed = parseApiError(
-        err,
-        'Failed to load leave categories and balance information. Please verify your connection.'
-      );
-      setLoadError(parsed.message);
-      showError(parsed.message);
-    } finally {
-      setLoadingData(false);
-    }
-  }, [fetchBalancesForYear, targetYear, showError]);
 
-  // Load active leave types and employee's real leave balances for the selected target year
+      if (needLeaveTypes) {
+        setLoadingData(true);
+      }
+      setLoadError(null);
+
+      try {
+        const [typesRes, balancesRes] = await Promise.all([
+          needLeaveTypes
+            ? apiClient.get<LeaveType[]>('/api/leave-types?active=true')
+            : Promise.resolve(null),
+          cachedBalances
+            ? Promise.resolve({ data: cachedBalances })
+            : fetchBalancesForYear(targetYear),
+        ]);
+
+        if (typesRes) {
+          const activeTypes = typesRes.data || [];
+          leaveTypesLoadedRef.current = true;
+          setLeaveTypes(activeTypes);
+          if (activeTypes.length > 0) {
+            setSelectedTypeId((prev) => prev || activeTypes[0].id);
+          }
+        }
+
+        const resolvedBalances = balancesRes.data || [];
+        balancesByYearCacheRef.current.set(targetYear, resolvedBalances);
+        setBalances(resolvedBalances);
+      } catch (err) {
+        const parsed = parseApiError(
+          err,
+          'Failed to load leave categories and balance information. Please verify your connection.'
+        );
+        setLoadError(parsed.message);
+        showError(parsed.message);
+      } finally {
+        setLoadingData(false);
+      }
+    },
+    [fetchBalancesForYear, targetYear, showError]
+  );
+
+  // Load active leave types once and fetch employee leave balances when targetYear changes
   useEffect(() => {
-    loadFormDependencies();
+    loadFormDependencies(false);
   }, [loadFormDependencies]);
 
   // Reset Idempotency-Key whenever form inputs change so a modified payload gets a fresh key
@@ -170,14 +199,26 @@ export const ApplyLeave: React.FC = () => {
   const calculatedDays = useMemo(() => calculateWorkingDays(startDate, endDate), [startDate, endDate]);
   const exceedsBalance = Boolean(selectedBalance && calculatedDays > availableQuota);
 
-  // Check overlap dynamically when both dates are valid and in the same year
+  // Check overlap dynamically with debounce + stale cancellation when both dates are valid in the same year
   useEffect(() => {
-    if (startDate && endDate && startDate <= endDate && startDate.slice(0, 4) === endDate.slice(0, 4)) {
+    if (
+      !startDate ||
+      !endDate ||
+      startDate > endDate ||
+      startDate.slice(0, 4) !== endDate.slice(0, 4)
+    ) {
+      setOverlapWarning(null);
+      return;
+    }
+
+    let cancelled = false;
+    const timer = setTimeout(() => {
       apiClient
         .get<OverlapCheckResponse>('/api/leave-requests/check-overlap', {
           params: { startDate, endDate },
         })
         .then((res) => {
+          if (cancelled) return;
           if (res.data?.overlapping) {
             const conflicts = res.data.conflictingRequests;
             const conflictDetail =
@@ -192,11 +233,16 @@ export const ApplyLeave: React.FC = () => {
           }
         })
         .catch(() => {
-          setOverlapWarning(null);
+          if (!cancelled) {
+            setOverlapWarning(null);
+          }
         });
-    } else {
-      setOverlapWarning(null);
-    }
+    }, 150);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [startDate, endDate]);
 
   // Client-side validation mirroring backend constraints
@@ -328,7 +374,7 @@ export const ApplyLeave: React.FC = () => {
           severity="error"
           sx={{ mb: 3, borderRadius: '10px' }}
           action={
-            <Button color="inherit" size="small" onClick={loadFormDependencies}>
+            <Button color="inherit" size="small" onClick={() => loadFormDependencies(true)}>
               Retry
             </Button>
           }

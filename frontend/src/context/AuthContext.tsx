@@ -150,20 +150,23 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     };
   }, [fetchProfile]);
 
-  const login = async (email: string, password: string): Promise<void> => {
-    const response = await apiClient.post<AuthResponse>('/api/auth/login', {
-      email: email.trim(),
-      password,
-    });
+  const login = useCallback(
+    async (email: string, password: string): Promise<void> => {
+      const response = await apiClient.post<AuthResponse>('/api/auth/login', {
+        email: email.trim(),
+        password,
+      });
 
-    const { accessToken, user: userData } = response.data;
-    setAuthSession(accessToken, userData);
-    await fetchProfile();
-    setUser(userData);
-    setHasAccessToken(true);
-  };
+      const { accessToken, user: userData } = response.data;
+      setAuthSession(accessToken, userData);
+      await fetchProfile();
+      // Sync state only if sessionStorage fallback didn't already populate user via subscription
+      setUser((prev) => prev ?? userData);
+    },
+    [fetchProfile]
+  );
 
-  const logout = async (): Promise<void> => {
+  const logout = useCallback(async (): Promise<void> => {
     const hadSession = hasActiveCookieSession();
     try {
       if (hadSession) {
@@ -177,36 +180,51 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       setEmployee(null);
       setHasAccessToken(false);
     }
-  };
+  }, []);
 
-  const refreshProfile = async (): Promise<void> => {
+  const refreshProfile = useCallback(async (): Promise<void> => {
     await fetchProfile();
-  };
+  }, [fetchProfile]);
 
-  return (
-    <AuthContext.Provider
-      value={{
-        user,
-        employee,
-        roles,
-        isAuthenticated: Boolean(user && hasAccessToken),
-        isLoading,
-        hasAccessToken,
-        isAdmin,
-        isHR,
-        isManager,
-        isEmployee,
-        login,
-        logout,
-        refreshProfile,
-        hasRole,
-        hasAnyRole,
-        hasAllRoles,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
+  const authContextValue = useMemo<AuthContextType>(
+    () => ({
+      user,
+      employee,
+      roles,
+      isAuthenticated: Boolean(user && hasAccessToken),
+      isLoading,
+      hasAccessToken,
+      isAdmin,
+      isHR,
+      isManager,
+      isEmployee,
+      login,
+      logout,
+      refreshProfile,
+      hasRole,
+      hasAnyRole,
+      hasAllRoles,
+    }),
+    [
+      user,
+      employee,
+      roles,
+      hasAccessToken,
+      isLoading,
+      isAdmin,
+      isHR,
+      isManager,
+      isEmployee,
+      login,
+      logout,
+      refreshProfile,
+      hasRole,
+      hasAnyRole,
+      hasAllRoles,
+    ]
   );
+
+  return <AuthContext.Provider value={authContextValue}>{children}</AuthContext.Provider>;
 };
 
 export const useAuth = (): AuthContextType => {

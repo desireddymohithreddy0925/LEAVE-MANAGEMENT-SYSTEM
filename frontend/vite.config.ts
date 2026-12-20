@@ -46,9 +46,37 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes('node_modules')) {
-            return 'vendor';
+          if (!id.includes('node_modules')) {
+            return undefined;
           }
+          if (
+            id.includes('/node_modules/react/') ||
+            id.includes('/node_modules/react-dom/') ||
+            id.includes('/node_modules/scheduler/') ||
+            id.includes('/node_modules/react-router-dom/') ||
+            id.includes('/node_modules/react-router/') ||
+            id.includes('/node_modules/@remix-run/router/')
+          ) {
+            return 'vendor-react';
+          }
+          if (id.includes('/node_modules/axios/')) {
+            return 'vendor-http';
+          }
+          if (
+            id.includes('/node_modules/@mui/icons-material/')
+          ) {
+            return 'vendor-icons';
+          }
+          if (
+            id.includes('/node_modules/@mui/') ||
+            id.includes('/node_modules/@emotion/') ||
+            id.includes('/node_modules/@popperjs/') ||
+            id.includes('/node_modules/react-transition-group/') ||
+            id.includes('/node_modules/clsx/')
+          ) {
+            return 'vendor-mui';
+          }
+          return undefined;
         },
       },
     },

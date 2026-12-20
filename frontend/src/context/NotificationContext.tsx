@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, ReactNode } from 'react';
+import React, { createContext, useCallback, useContext, useMemo, useState, ReactNode } from 'react';
 import { Snackbar, Alert, AlertColor } from '@mui/material';
 
 interface NotificationContextType {
@@ -15,23 +15,37 @@ export const NotificationProvider: React.FC<{ children: ReactNode }> = ({ childr
   const [message, setMessage] = useState('');
   const [severity, setSeverity] = useState<AlertColor>('info');
 
-  const showNotification = (msg: string, sev: AlertColor = 'info') => {
+  const showNotification = useCallback((msg: string, sev: AlertColor = 'info') => {
     setMessage(msg);
     setSeverity(sev);
     setOpen(true);
-  };
+  }, []);
 
-  const showSuccess = (msg: string) => showNotification(msg, 'success');
-  const showError = (msg: string) => showNotification(msg, 'error');
-  const showInfo = (msg: string) => showNotification(msg, 'info');
+  const showSuccess = useCallback(
+    (msg: string) => showNotification(msg, 'success'),
+    [showNotification]
+  );
+  const showError = useCallback(
+    (msg: string) => showNotification(msg, 'error'),
+    [showNotification]
+  );
+  const showInfo = useCallback(
+    (msg: string) => showNotification(msg, 'info'),
+    [showNotification]
+  );
 
-  const handleClose = (_?: React.SyntheticEvent | Event, reason?: string) => {
+  const handleClose = useCallback((_?: React.SyntheticEvent | Event, reason?: string) => {
     if (reason === 'clickaway') return;
     setOpen(false);
-  };
+  }, []);
+
+  const contextValue = useMemo<NotificationContextType>(
+    () => ({ showNotification, showSuccess, showError, showInfo }),
+    [showNotification, showSuccess, showError, showInfo]
+  );
 
   return (
-    <NotificationContext.Provider value={{ showNotification, showSuccess, showError, showInfo }}>
+    <NotificationContext.Provider value={contextValue}>
       {children}
       <Snackbar
         open={open}

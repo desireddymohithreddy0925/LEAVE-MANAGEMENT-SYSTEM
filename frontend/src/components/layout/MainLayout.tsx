@@ -1,19 +1,20 @@
-import React, { useState } from 'react';
+import React, { Suspense, useCallback, useState } from 'react';
 import { Box, Container } from '@mui/material';
 import { Outlet } from 'react-router-dom';
 import Header from './Header';
 import Sidebar, { SIDEBAR_WIDTH } from './Sidebar';
+import LoadingSpinner from '../common/LoadingSpinner';
 
 export const MainLayout: React.FC = () => {
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  const handleToggleSidebar = () => {
+  const handleToggleSidebar = useCallback(() => {
     setMobileOpen((prev) => !prev);
-  };
+  }, []);
 
-  const handleCloseSidebar = () => {
+  const handleCloseSidebar = useCallback(() => {
     setMobileOpen(false);
-  };
+  }, []);
 
   return (
     <Box sx={{ display: 'flex', minHeight: '100vh', backgroundColor: '#FAF9F6', overflowX: 'hidden' }}>
@@ -75,7 +76,9 @@ export const MainLayout: React.FC = () => {
           }}
         >
           <Container maxWidth="lg" disableGutters>
-            <Outlet />
+            <Suspense fallback={<LoadingSpinner message="Loading workspace module..." minHeight="60vh" />}>
+              <Outlet />
+            </Suspense>
           </Container>
         </Box>
       </Box>

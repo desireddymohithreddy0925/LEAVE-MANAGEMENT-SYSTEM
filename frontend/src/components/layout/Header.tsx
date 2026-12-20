@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   AppBar,
   Toolbar,
@@ -25,29 +25,29 @@ interface HeaderProps {
   mobileOpen?: boolean;
 }
 
-export const Header: React.FC<HeaderProps> = ({ onToggleSidebar, mobileOpen = false }) => {
+export const Header: React.FC<HeaderProps> = React.memo(({ onToggleSidebar, mobileOpen = false }) => {
   const { user, employee, roles, logout } = useAuth();
   const navigate = useNavigate();
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
 
-  const handleOpenMenu = (event: React.MouseEvent<HTMLElement>) => {
+  const handleOpenMenu = useCallback((event: React.MouseEvent<HTMLElement>) => {
     setAnchorEl(event.currentTarget);
-  };
+  }, []);
 
-  const handleCloseMenu = () => {
+  const handleCloseMenu = useCallback(() => {
     setAnchorEl(null);
-  };
+  }, []);
 
-  const handleNavigateProfile = () => {
+  const handleNavigateProfile = useCallback(() => {
     handleCloseMenu();
     navigate('/profile');
-  };
+  }, [handleCloseMenu, navigate]);
 
-  const handleLogout = async () => {
+  const handleLogout = useCallback(async () => {
     handleCloseMenu();
     await logout();
     navigate('/login');
-  };
+  }, [handleCloseMenu, logout, navigate]);
 
   // Resolve display name and role
   const displayName = employee
@@ -264,6 +264,6 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar, mobileOpen = fa
       </Toolbar>
     </AppBar>
   );
-};
+});
 
 export default Header;

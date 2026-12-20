@@ -121,6 +121,7 @@ test.describe('Responsive Viewports, Screenshots, Overflow, Keyboard & Accessibi
     // My Leaves (Desktop)
     await page.locator('nav[aria-label="Primary navigation"]').getByRole('button', { name: 'My Leave History' }).click();
     await expect(page).toHaveURL(/\/my-leaves$/);
+    await expect(page.getByRole('heading', { name: 'My Leave Requests' })).toBeVisible();
     await expect(page.locator('tbody tr', { hasText: world.tag })).toBeVisible();
     await captureScreenshotAndVerifyOverflow(page, '04-my-leaves-desktop-1440');
     await runAccessibilityAudit(page, 'My Leaves (Desktop 1440)');
@@ -192,6 +193,7 @@ test.describe('Responsive Viewports, Screenshots, Overflow, Keyboard & Accessibi
     await loginThroughUi(page, world.manager.email, world.manager.password);
     await page.locator('nav[aria-label="Primary navigation"]').getByRole('button', { name: 'Leave Approvals' }).click();
     await expect(page).toHaveURL(/\/manager\/approvals$/);
+    await expect(page.getByRole('heading', { name: 'Team Leave Approvals' })).toBeVisible();
     await expect(page.locator('tbody tr', { hasText: world.tag })).toBeVisible();
     await captureScreenshotAndVerifyOverflow(page, '12-manager-approvals-desktop-1440');
     await runAccessibilityAudit(page, 'Manager Approvals (Desktop 1440)');

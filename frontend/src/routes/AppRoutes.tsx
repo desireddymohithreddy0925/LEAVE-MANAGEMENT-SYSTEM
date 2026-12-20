@@ -1,24 +1,26 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import ProtectedRoute from './ProtectedRoute';
 import MainLayout from '../components/layout/MainLayout';
-import Login from '../pages/Login';
-import Dashboard from '../pages/Dashboard';
-import ApplyLeave from '../pages/ApplyLeave';
-import MyLeaves from '../pages/MyLeaves';
-import Profile from '../pages/Profile';
-import ManagerDashboard from '../pages/ManagerDashboard';
-import LeaveApprovals from '../pages/LeaveApprovals';
-import EmployeeManagement from '../pages/EmployeeManagement';
-import DepartmentManagement from '../pages/DepartmentManagement';
-import OrgHierarchy from '../pages/OrgHierarchy';
-import AdminDashboard from '../pages/AdminDashboard';
-import LeaveTypeManagement from '../pages/LeaveTypeManagement';
-import LeaveBalanceManagement from '../pages/LeaveBalanceManagement';
-import RolesPermissions from '../pages/RolesPermissions';
-import Unauthorized from '../pages/Unauthorized';
-import NotFound from '../pages/NotFound';
+import LoadingSpinner from '../components/common/LoadingSpinner';
+
+const Login = lazy(() => import('../pages/Login'));
+const Dashboard = lazy(() => import('../pages/Dashboard'));
+const ApplyLeave = lazy(() => import('../pages/ApplyLeave'));
+const MyLeaves = lazy(() => import('../pages/MyLeaves'));
+const Profile = lazy(() => import('../pages/Profile'));
+const ManagerDashboard = lazy(() => import('../pages/ManagerDashboard'));
+const LeaveApprovals = lazy(() => import('../pages/LeaveApprovals'));
+const EmployeeManagement = lazy(() => import('../pages/EmployeeManagement'));
+const DepartmentManagement = lazy(() => import('../pages/DepartmentManagement'));
+const OrgHierarchy = lazy(() => import('../pages/OrgHierarchy'));
+const AdminDashboard = lazy(() => import('../pages/AdminDashboard'));
+const LeaveTypeManagement = lazy(() => import('../pages/LeaveTypeManagement'));
+const LeaveBalanceManagement = lazy(() => import('../pages/LeaveBalanceManagement'));
+const RolesPermissions = lazy(() => import('../pages/RolesPermissions'));
+const Unauthorized = lazy(() => import('../pages/Unauthorized'));
+const NotFound = lazy(() => import('../pages/NotFound'));
 
 const RoleDefaultRedirect: React.FC = () => {
   const { isAdmin, isHR, isManager, isEmployee, hasRole } = useAuth();
@@ -32,7 +34,8 @@ const RoleDefaultRedirect: React.FC = () => {
 
 export const AppRoutes: React.FC = () => {
   return (
-    <Routes>
+    <Suspense fallback={<LoadingSpinner message="Loading module..." minHeight="80vh" />}>
+      <Routes>
       {/* Public Authentication Route */}
       <Route path="/login" element={<Login />} />
 
@@ -165,9 +168,10 @@ export const AppRoutes: React.FC = () => {
         />
       </Route>
 
-      {/* 404 Fallback */}
-      <Route path="*" element={<NotFound />} />
-    </Routes>
+        {/* 404 Fallback */}
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+    </Suspense>
   );
 };
 

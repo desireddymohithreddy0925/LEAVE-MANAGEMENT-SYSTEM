@@ -97,6 +97,7 @@ test.describe('End-to-End Multi-Role Leave Workflows (Real Production UI + Sprin
 
     await page.locator('nav[aria-label="Primary navigation"]').getByRole('button', { name: 'Leave Approvals' }).click();
     await expect(page).toHaveURL(/\/manager\/approvals$/);
+    await expect(page.getByRole('heading', { name: 'Team Leave Approvals' })).toBeVisible();
 
     // Select 2027 year filter if defaulted to ALL (ALL already loads 2027) and approve #2
     const mgrApproveRow = page.locator('tbody tr', { hasText: approveReason });
@@ -132,6 +133,7 @@ test.describe('End-to-End Multi-Role Leave Workflows (Real Production UI + Sprin
     await loginThroughUi(page, world.employee.email, world.employee.password);
     await page.locator('nav[aria-label="Primary navigation"]').getByRole('button', { name: 'My Leave History' }).click();
     await expect(page).toHaveURL(/\/my-leaves$/);
+    await expect(page.getByRole('heading', { name: 'My Leave Requests' })).toBeVisible();
 
     const empApproveRow = page.locator('tbody tr', { hasText: approveReason });
     await expect(empApproveRow.getByText('Approved')).toBeVisible();
