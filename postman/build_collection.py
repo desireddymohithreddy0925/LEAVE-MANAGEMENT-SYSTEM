@@ -84,11 +84,22 @@ function formatDate(d) {
 var today = new Date();
 var daysUntilMonday = (1 + 7 - today.getDay()) % 7;
 if (daysUntilMonday === 0) daysUntilMonday = 7;
-var nextMon = new Date(today.getTime() + daysUntilMonday * 24 * 60 * 60 * 1000);
-var nextWed = new Date(nextMon.getTime() + 2 * 24 * 60 * 60 * 1000);
-var nextThu = new Date(nextMon.getTime() + 3 * 24 * 60 * 60 * 1000);
-var nextFri = new Date(nextMon.getTime() + 4 * 24 * 60 * 60 * 1000);
+var nextMon = new Date(today.getFullYear(), today.getMonth(), today.getDate() + daysUntilMonday);
+var nextFri = new Date(nextMon.getFullYear(), nextMon.getMonth(), nextMon.getDate() + 4);
 
+// Keep the entire Mon-Fri test window within a single calendar year across New Year transitions
+if (nextMon.getFullYear() !== nextFri.getFullYear()) {
+    var jan1 = new Date(nextMon.getFullYear() + 1, 0, 1);
+    var janMondayOffset = (1 + 7 - jan1.getDay()) % 7;
+    nextMon = new Date(jan1.getFullYear(), 0, 1 + janMondayOffset);
+    nextFri = new Date(nextMon.getFullYear(), nextMon.getMonth(), nextMon.getDate() + 4);
+}
+var nextWed = new Date(nextMon.getFullYear(), nextMon.getMonth(), nextMon.getDate() + 2);
+var nextThu = new Date(nextMon.getFullYear(), nextMon.getMonth(), nextMon.getDate() + 3);
+
+if (!pm.environment.get("leaveYear")) {
+    pm.environment.set("leaveYear", String(nextMon.getFullYear()));
+}
 if (!pm.environment.get("leaveStartDate")) {
     pm.environment.set("leaveStartDate", formatDate(nextMon));
 }
@@ -678,6 +689,7 @@ pm.test("Leave type is active again", function () {
         body_obj={
             "employeeId": "{{employeeId}}",
             "leaveTypeId": "{{leaveTypeId}}",
+            "year": "{{leaveYear}}",
             "total": 10,
             "available": 10
         },

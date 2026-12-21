@@ -335,7 +335,20 @@ if [ -z "$LEAVE_TYPE_ID" ] || [ "$LEAVE_TYPE_ID" = "null" ]; then
 fi
 log_pass "Target Leave Type resolved (Leave Type ID: $LEAVE_TYPE_ID)"
 
-# Allocate Leave Balance (25 days total)
+# Compute dynamic future dates (7 to 11 days ahead) within a single calendar year
+DYN_START=$(date -d "+7 days" +%Y-%m-%d 2>/dev/null || date -v+7d +%Y-%m-%d)
+DYN_END=$(date -d "+11 days" +%Y-%m-%d 2>/dev/null || date -v+11d +%Y-%m-%d)
+START_YEAR="${DYN_START%%-*}"
+END_YEAR="${DYN_END%%-*}"
+if [ "$START_YEAR" != "$END_YEAR" ]; then
+    DYN_START="${END_YEAR}-01-04"
+    DYN_END="${END_YEAR}-01-08"
+    TARGET_YEAR="$END_YEAR"
+else
+    TARGET_YEAR="$START_YEAR"
+fi
+
+# Allocate Leave Balance (25 days total) matching the target calendar year
 BALANCE_RESP=$(curl -s -X POST "$APP_URL/api/leave-balances" \
     -H "Authorization: Bearer $ADMIN_ACCESS_TOKEN" \
     -H "Content-Type: application/json" \
@@ -343,20 +356,16 @@ BALANCE_RESP=$(curl -s -X POST "$APP_URL/api/leave-balances" \
         \"employeeId\": $EMP_RECORD_ID,
         \"leaveTypeId\": $LEAVE_TYPE_ID,
         \"available\": 25,
-        \"year\": 2026,
+        \"year\": $TARGET_YEAR,
         \"total\": 25
     }")
 
 BALANCE_ID=$(echo "$BALANCE_RESP" | jq -r '.id // empty')
 if [ -n "$BALANCE_ID" ] && [ "$BALANCE_ID" != "null" ]; then
-    log_pass "Leave Balance allocated (Initial Available: 25 days, Balance ID: $BALANCE_ID)"
+    log_pass "Leave Balance allocated for year $TARGET_YEAR (Initial Available: 25 days, Balance ID: $BALANCE_ID)"
 else
     log_fail "Leave Balance allocation failed: $BALANCE_RESP"
 fi
-
-# Compute dynamic future dates (7 to 11 days ahead) to ensure compliance with @FutureOrPresent
-DYN_START=$(date -d "+7 days" +%Y-%m-%d 2>/dev/null || date -v+7d +%Y-%m-%d)
-DYN_END=$(date -d "+11 days" +%Y-%m-%d 2>/dev/null || date -v+11d +%Y-%m-%d)
 
 # Apply for Leave as Employee
 LEAVE_REQ_RESP=$(curl -s -X POST "$APP_URL/api/leave-requests" \
@@ -391,7 +400,7 @@ else
 fi
 
 # Verify Balance Deduction
-EMP_BALANCE_RESP=$(curl -s -X GET "$APP_URL/api/leave-balances/me" \
+EMP_BALANCE_RESP=$(curl -s -X GET "$APP_URL/api/leave-balances/me?year=$TARGET_YEAR" \
     -H "Authorization: Bearer $EMP_ACCESS_TOKEN")
 
 USED_DAYS=$(echo "$EMP_BALANCE_RESP" | jq -r '.[0].used // 0')
@@ -449,7 +458,7 @@ else
 fi
 
 # Query persisted balance
-PERSISTED_BAL=$(curl -s -X GET "$APP_URL/api/leave-balances/me" \
+PERSISTED_BAL=$(curl -s -X GET "$APP_URL/api/leave-balances/me?year=$TARGET_YEAR" \
     -H "Authorization: Bearer $RE_EMP_TOKEN")
 
 PERSISTED_AVAIL=$(echo "$PERSISTED_BAL" | jq -r '.[0].available // 0')
