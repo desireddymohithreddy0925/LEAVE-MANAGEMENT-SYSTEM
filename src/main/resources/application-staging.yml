@@ -17,6 +17,13 @@ spring:
       connection-timeout: 30000
       idle-timeout: 300000
       max-lifetime: 1200000
+      keepalive-time: 300000
+      leak-detection-threshold: ${DB_POOL_LEAK_THRESHOLD:10000}
+      pool-name: LmsHikariStagingPool
+      data-source-properties:
+        ApplicationName: leave-management-system-staging
+        connectTimeout: 10
+        socketTimeout: 30
   jpa:
     show-sql: false
 
@@ -52,4 +59,5 @@ logging:
     com.leave_management_system: INFO
     org.springframework.security: INFO
     org.hibernate.SQL: WARN
+    org.hibernate.SQL_SLOW: WARN
 

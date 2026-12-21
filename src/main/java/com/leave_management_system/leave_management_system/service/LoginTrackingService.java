@@ -129,6 +129,7 @@ public class LoginTrackingService {
         loginHistoryRepository.save(history);
     }
 
+    @Transactional(readOnly = true)
     public Page<LoginHistoryResponseDTO> getLoginHistoryForCurrentUser(Pageable pageable) {
         String email = extractCurrentUsername();
         if (email == null) {
@@ -137,6 +138,7 @@ public class LoginTrackingService {
         return loginHistoryRepository.findByEmailIgnoreCase(email, pageable).map(LoginHistoryResponseDTO::fromEntity);
     }
 
+    @Transactional(readOnly = true)
     public Page<LoginHistoryResponseDTO> getLoginHistoryForUser(Long userId, Pageable pageable) {
         if (!userRepository.existsById(userId)) {
             throw new ResourceNotFoundException("User not found with id: " + userId);
@@ -144,6 +146,7 @@ public class LoginTrackingService {
         return loginHistoryRepository.findByUserId(userId, pageable).map(LoginHistoryResponseDTO::fromEntity);
     }
 
+    @Transactional(readOnly = true)
     public Page<LoginHistoryResponseDTO> searchLoginHistory(
             Long userId,
             String email,
@@ -176,6 +179,7 @@ public class LoginTrackingService {
         return loginHistoryRepository.findAll(spec, pageable).map(LoginHistoryResponseDTO::fromEntity);
     }
 
+    @Transactional(readOnly = true)
     public LoginSummaryDTO getCurrentUserSummary() {
         String email = extractCurrentUsername();
         if (email == null) {
@@ -187,6 +191,7 @@ public class LoginTrackingService {
         return getSummaryForUser(user);
     }
 
+    @Transactional(readOnly = true)
     public LoginSummaryDTO getUserSummary(Long userId) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + userId));

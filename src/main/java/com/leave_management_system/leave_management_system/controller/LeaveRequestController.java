@@ -105,14 +105,14 @@ public class LeaveRequestController {
 
         if (!isHRorAdmin) {
             // Force employeeId to be the authenticated user's ID
-            com.leave_management_system.leave_management_system.entity.Employee employee = securityService
-                    .getAuthenticatedEmployee(authentication)
+            Long employeeId = securityService
+                    .getAuthenticatedEmployeeId(authentication)
                     .orElseThrow(() -> new org.springframework.security.access.AccessDeniedException("User not found"));
-            dto.setEmployeeId(employee.getId());
+            dto.setEmployeeId(employeeId);
         } else if (dto.getEmployeeId() == null) {
-            securityService.getAuthenticatedEmployee(authentication)
+            securityService.getAuthenticatedEmployeeId(authentication)
                     .ifPresentOrElse(
-                            emp -> dto.setEmployeeId(emp.getId()),
+                            dto::setEmployeeId,
                             () -> {
                                 throw new IllegalArgumentException(
                                         "Employee ID is required when created by HR or ADMIN");
@@ -139,11 +139,10 @@ public class LeaveRequestController {
 
         Long targetEmployeeId;
         if (employeeId == null) {
-            com.leave_management_system.leave_management_system.entity.Employee employee = securityService
-                    .getAuthenticatedEmployee(authentication)
+            targetEmployeeId = securityService
+                    .getAuthenticatedEmployeeId(authentication)
                     .orElseThrow(() -> new com.leave_management_system.leave_management_system.exception.ResourceNotFoundException(
                             "Authenticated employee not found"));
-            targetEmployeeId = employee.getId();
         } else {
             if (!securityService.canViewEmployee(authentication, employeeId)) {
                 throw new org.springframework.security.access.AccessDeniedException("Forbidden from checking overlap for target employee");
@@ -168,13 +167,13 @@ public class LeaveRequestController {
             @RequestParam(required = false) Integer year,
             Pageable pageable) {
 
-        com.leave_management_system.leave_management_system.entity.Employee employee = securityService
-                .getAuthenticatedEmployee(authentication)
+        Long employeeId = securityService
+                .getAuthenticatedEmployeeId(authentication)
                 .orElseThrow(
                         () -> new com.leave_management_system.leave_management_system.exception.ResourceNotFoundException(
                                 "Authenticated employee not found"));
 
-        return leaveRequestService.getMyLeaveRequests(employee.getId(), status, year, pageable);
+        return leaveRequestService.getMyLeaveRequests(employeeId, status, year, pageable);
     }
 
     @PreAuthorize("hasAuthority('LEAVE_VIEW_ALL')")

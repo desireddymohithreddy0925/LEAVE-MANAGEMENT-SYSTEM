@@ -33,18 +33,21 @@ public class RolePermissionService {
         this.authorizationAuditService = authorizationAuditService;
     }
 
+    @Transactional(readOnly = true)
     public List<PermissionResponseDTO> getAllPermissions() {
         return permissionRepository.findAll().stream()
                 .map(PermissionResponseDTO::fromEntity)
                 .collect(Collectors.toList());
     }
 
+    @Transactional(readOnly = true)
     public List<RoleResponseDTO> getAllRoles() {
         return roleRepository.findAll().stream()
                 .map(RoleResponseDTO::fromEntity)
                 .collect(Collectors.toList());
     }
 
+    @Transactional(readOnly = true)
     public List<PermissionResponseDTO> getRolePermissions(Long roleId) {
         Role role = roleRepository.findById(roleId)
                 .orElseThrow(() -> new ResourceNotFoundException("Role not found"));

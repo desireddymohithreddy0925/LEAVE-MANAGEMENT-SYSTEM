@@ -67,9 +67,6 @@ class LeaveBalanceControllerTest {
     @Test
     @DisplayName("GET /api/leave-balances/me - Success returns user balances")
     void getMyBalances_Success() throws Exception {
-        Employee employee = new Employee();
-        employee.setId(10L);
-
         LeaveBalanceResponseDTO dto = new LeaveBalanceResponseDTO();
         dto.setId(1L);
         dto.setAvailable(15);
@@ -77,7 +74,7 @@ class LeaveBalanceControllerTest {
 
         UsernamePasswordAuthenticationToken principal = new UsernamePasswordAuthenticationToken("user@example.com", null, Collections.emptyList());
 
-        when(securityService.getAuthenticatedEmployee(any(Authentication.class))).thenReturn(Optional.of(employee));
+        when(securityService.getAuthenticatedEmployeeId(any(Authentication.class))).thenReturn(Optional.of(10L));
         when(leaveBalanceService.getBalancesByEmployee(10L, null)).thenReturn(List.of(dto));
 
         mockMvc.perform(get("/api/leave-balances/me").principal(principal))
@@ -94,7 +91,7 @@ class LeaveBalanceControllerTest {
     void getMyBalances_NotFound() throws Exception {
         UsernamePasswordAuthenticationToken principal = new UsernamePasswordAuthenticationToken("user@example.com", null, Collections.emptyList());
 
-        when(securityService.getAuthenticatedEmployee(any(Authentication.class))).thenReturn(Optional.empty());
+        when(securityService.getAuthenticatedEmployeeId(any(Authentication.class))).thenReturn(Optional.empty());
 
         mockMvc.perform(get("/api/leave-balances/me").principal(principal))
                 .andExpect(status().isNotFound())

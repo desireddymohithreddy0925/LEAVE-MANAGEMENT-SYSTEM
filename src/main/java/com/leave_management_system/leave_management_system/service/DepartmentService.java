@@ -17,11 +17,13 @@ import com.leave_management_system.leave_management_system.dto.TeamHierarchyDTO;
 import org.springframework.context.annotation.Lazy;
 
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 
 @Service
+@Transactional
 @PreAuthorize("hasAuthority('DEPARTMENT_MANAGE')")
 public class DepartmentService {
 
@@ -48,6 +50,7 @@ public class DepartmentService {
         return DepartmentResponseDTO.fromEntity(departmentRepository.save(department));
     }
 
+    @Transactional(readOnly = true)
     @PreAuthorize("hasAuthority('DEPARTMENT_VIEW')")
     public List<DepartmentResponseDTO> getAllDepartments() {
         return departmentRepository.findAll().stream()
@@ -55,6 +58,7 @@ public class DepartmentService {
                 .collect(Collectors.toList());
     }
 
+    @Transactional(readOnly = true)
     @PreAuthorize("hasAuthority('DEPARTMENT_VIEW')")
     public DepartmentResponseDTO getDepartmentById(Long id) {
         Department department = departmentRepository.findById(id)
@@ -108,6 +112,7 @@ public class DepartmentService {
         return DepartmentResponseDTO.fromEntity(departmentRepository.save(department));
     }
 
+    @Transactional(readOnly = true)
     @PreAuthorize("hasAuthority('DEPARTMENT_VIEW')")
     public DepartmentHierarchyDTO getDepartmentHierarchy(Long id) {
         Department department = departmentRepository.findById(id)
@@ -133,6 +138,7 @@ public class DepartmentService {
         );
     }
 
+    @Transactional(readOnly = true)
     @PreAuthorize("hasAuthority('DEPARTMENT_VIEW')")
     public List<DepartmentHierarchyDTO> getAllDepartmentHierarchies() {
         return departmentRepository.findAll().stream()

@@ -201,9 +201,13 @@ public class DynamicPermissionIntegrationTest {
                 Long leaveTypeId = JsonPath.parse(typeResult.getResponse().getContentAsString()).read("$.id",
                                 Long.class);
 
-                // Employee creates leave requests on guaranteed weekdays
+                // Employee creates leave requests on guaranteed weekdays within a single calendar year (covering +8 days)
                 java.time.LocalDate baseMonday = java.time.LocalDate.now().plusWeeks(1)
                                 .with(java.time.DayOfWeek.MONDAY);
+                if (baseMonday.plusDays(8).getYear() != baseMonday.getYear()) {
+                        baseMonday = java.time.LocalDate.of(baseMonday.getYear() + 1, 1, 1)
+                                        .with(java.time.temporal.TemporalAdjusters.firstInMonth(java.time.DayOfWeek.MONDAY));
+                }
 
                 com.leave_management_system.leave_management_system.dto.LeaveBalanceRequestDTO balDto = new com.leave_management_system.leave_management_system.dto.LeaveBalanceRequestDTO();
                 balDto.setEmployeeId(subEmpId);

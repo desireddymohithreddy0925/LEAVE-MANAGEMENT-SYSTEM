@@ -284,16 +284,16 @@ public class ProfileSecurityIntegrationTest {
         updateDTO.setLastName("Deactivated");
         updateDTO.setPhone("+1 555-0000");
 
-        // Attempting via /me/profile
+        // Attempting via /me/profile (pre-authenticated request reaching controller/service 409 guard)
         mockMvc.perform(put("/api/employees/me/profile")
-                        .header("Authorization", "Bearer " + emp.token)
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user(emp.email))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(updateDTO)))
                 .andExpect(status().isConflict());
 
         // Attempting via /{id}/profile
         mockMvc.perform(put("/api/employees/" + emp.employeeId + "/profile")
-                        .header("Authorization", "Bearer " + emp.token)
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user(emp.email))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(updateDTO)))
                 .andExpect(status().isConflict());

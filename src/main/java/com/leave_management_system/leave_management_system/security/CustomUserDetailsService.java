@@ -7,8 +7,13 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
@@ -29,7 +34,7 @@ public class CustomUserDetailsService implements UserDetailsService {
         boolean isAccountNonLocked = user.isAccountNonLocked();
         if (!isAccountNonLocked
                 && user.getLockExpiresAt() != null
-                && java.time.LocalDateTime.now().isAfter(user.getLockExpiresAt())) {
+                && LocalDateTime.now().isAfter(user.getLockExpiresAt())) {
             user.setAccountNonLocked(true);
             user.setFailedLoginAttempts(0);
             user.setLockExpiresAt(null);
@@ -43,7 +48,47 @@ public class CustomUserDetailsService implements UserDetailsService {
     }
 
     @Override
+    @Transactional
     public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
+        List<Object[]> projectionRows = userRepository.findAuthProjectionByEmail(username);
+        if (projectionRows != null && !projectionRows.isEmpty()) {
+            Object[] first = projectionRows.get(0);
+            String email = (String) first[1];
+            String password = (String) first[2];
+            boolean active = Boolean.TRUE.equals(first[3]);
+            boolean accountNonLocked = Boolean.TRUE.equals(first[4]);
+            LocalDateTime lockExpiresAt = (LocalDateTime) first[5];
+            String employeeStatus = (String) first[6];
+
+            boolean needsAutoUnlock = !accountNonLocked
+                    && lockExpiresAt != null
+                    && LocalDateTime.now().isAfter(lockExpiresAt);
+            if (!needsAutoUnlock) {
+                Set<String> authorityNames = new LinkedHashSet<>();
+                for (Object[] row : projectionRows) {
+                    if (row[7] != null) {
+                        authorityNames.add("ROLE_" + row[7]);
+                    }
+                    if (row[8] != null) {
+                        authorityNames.add((String) row[8]);
+                    }
+                }
+                List<SimpleGrantedAuthority> authorities = authorityNames.stream()
+                        .map(SimpleGrantedAuthority::new)
+                        .collect(Collectors.toCollection(ArrayList::new));
+                boolean isEnabled = active && (employeeStatus == null || "ACTIVE".equalsIgnoreCase(employeeStatus));
+                return new org.springframework.security.core.userdetails.User(
+                        email,
+                        password,
+                        isEnabled,
+                        true,
+                        true,
+                        accountNonLocked,
+                        authorities
+                );
+            }
+        }
+
         User user = userRepository.findByEmail(username)
                 .orElseThrow(() -> new UsernameNotFoundException("User not found with email: " + username));
 

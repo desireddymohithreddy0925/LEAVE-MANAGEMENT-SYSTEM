@@ -300,29 +300,28 @@ public class LeaveBalanceServiceTest {
 
     @Test
     void getBalancesByEmployee_WithoutYear_ReturnsAll() {
-        when(employeeRepository.findById(1L)).thenReturn(Optional.of(employee));
-        when(leaveBalanceRepository.findByEmployee(employee)).thenReturn(List.of(leaveBalance));
+        when(leaveBalanceRepository.findByEmployeeId(1L)).thenReturn(List.of(leaveBalance));
 
         List<LeaveBalanceResponseDTO> list = leaveBalanceService.getBalancesByEmployee(1L);
 
         assertEquals(1, list.size());
-        verify(leaveBalanceRepository).findByEmployee(employee);
+        verify(leaveBalanceRepository).findByEmployeeId(1L);
     }
 
     @Test
     void getBalancesByEmployee_WithYear_ReturnsYearFiltered() {
-        when(employeeRepository.findById(1L)).thenReturn(Optional.of(employee));
-        when(leaveBalanceRepository.findByEmployeeAndYear(employee, 2026)).thenReturn(List.of(leaveBalance));
+        when(leaveBalanceRepository.findByEmployeeIdAndYear(1L, 2026)).thenReturn(List.of(leaveBalance));
 
         List<LeaveBalanceResponseDTO> list = leaveBalanceService.getBalancesByEmployee(1L, 2026);
 
         assertEquals(1, list.size());
-        verify(leaveBalanceRepository).findByEmployeeAndYear(employee, 2026);
+        verify(leaveBalanceRepository).findByEmployeeIdAndYear(1L, 2026);
     }
 
     @Test
     void getBalancesByEmployee_EmployeeNotFound_ThrowsException() {
-        when(employeeRepository.findById(404L)).thenReturn(Optional.empty());
+        when(leaveBalanceRepository.findByEmployeeIdAndYear(404L, 2026)).thenReturn(List.of());
+        when(employeeRepository.existsById(404L)).thenReturn(false);
 
         assertThrows(ResourceNotFoundException.class, () -> leaveBalanceService.getBalancesByEmployee(404L, 2026));
     }

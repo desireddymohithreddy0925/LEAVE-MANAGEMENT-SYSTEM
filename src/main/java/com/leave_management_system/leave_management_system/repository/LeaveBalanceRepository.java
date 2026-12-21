@@ -3,6 +3,7 @@ package com.leave_management_system.leave_management_system.repository;
 import com.leave_management_system.leave_management_system.entity.Employee;
 import com.leave_management_system.leave_management_system.entity.LeaveBalance;
 import com.leave_management_system.leave_management_system.entity.LeaveType;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -15,14 +16,26 @@ import java.util.Optional;
 public interface LeaveBalanceRepository
         extends JpaRepository<LeaveBalance, Long> {
 
+    @Override
+    @EntityGraph(attributePaths = {"employee", "employee.user", "employee.department", "employee.department.manager", "employee.manager", "leaveType"})
+    List<LeaveBalance> findAll();
+
     Optional<LeaveBalance> findByEmployeeAndLeaveType(
             Employee employee,
             LeaveType leaveType
     );
 
+    @EntityGraph(attributePaths = {"employee", "employee.user", "employee.department", "employee.department.manager", "employee.manager", "leaveType"})
     List<LeaveBalance> findByEmployee(Employee employee);
 
+    @EntityGraph(attributePaths = {"employee", "employee.user", "employee.department", "employee.department.manager", "employee.manager", "leaveType"})
+    List<LeaveBalance> findByEmployeeId(Long employeeId);
+
+    @EntityGraph(attributePaths = {"employee", "employee.user", "employee.department", "employee.department.manager", "employee.manager", "leaveType"})
     List<LeaveBalance> findByEmployeeAndYear(Employee employee, Integer year);
+
+    @EntityGraph(attributePaths = {"employee", "employee.user", "employee.department", "employee.department.manager", "employee.manager", "leaveType"})
+    List<LeaveBalance> findByEmployeeIdAndYear(Long employeeId, Integer year);
 
     Optional<LeaveBalance> findByEmployeeAndLeaveTypeAndYear(
             Employee employee,

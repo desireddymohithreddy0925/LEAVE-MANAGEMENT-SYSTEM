@@ -168,7 +168,7 @@ class SensitiveDataControllerTest {
         PersonalDataExportDTO export = new PersonalDataExportDTO();
         export.setExportTimestamp(LocalDateTime.now());
 
-        when(securityAuthorizationService.getAuthenticatedEmployee(any(Authentication.class))).thenReturn(Optional.of(emp));
+        when(securityAuthorizationService.getAuthenticatedEmployeeId(any(Authentication.class))).thenReturn(Optional.of(7L));
         when(anonymizationService.exportPersonalData(7L)).thenReturn(export);
 
         mockMvc.perform(get("/api/sensitive-data/me/export").principal(principal))
@@ -183,7 +183,7 @@ class SensitiveDataControllerTest {
         UsernamePasswordAuthenticationToken principal = new UsernamePasswordAuthenticationToken(
                 "user@example.com", null, Collections.emptyList());
 
-        when(securityAuthorizationService.getAuthenticatedEmployee(any(Authentication.class))).thenReturn(Optional.empty());
+        when(securityAuthorizationService.getAuthenticatedEmployeeId(any(Authentication.class))).thenReturn(Optional.empty());
 
         mockMvc.perform(get("/api/sensitive-data/me/export").principal(principal))
                 .andExpect(status().isNotFound())

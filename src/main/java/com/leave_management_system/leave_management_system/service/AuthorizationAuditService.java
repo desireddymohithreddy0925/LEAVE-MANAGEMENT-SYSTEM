@@ -62,7 +62,12 @@ public class AuthorizationAuditService {
                 user = userRepository.findById(userId).orElse(null);
             }
             if (user == null && !"anonymousUser".equals(email)) {
-                user = userRepository.findByEmail(email).orElse(null);
+                Optional<Long> resolvedUserId = userRepository.findIdByEmail(email);
+                if (resolvedUserId != null && resolvedUserId.isPresent()) {
+                    user = userRepository.getReferenceById(resolvedUserId.get());
+                } else {
+                    user = userRepository.findByEmail(email).orElse(null);
+                }
             }
             auditLog.setUser(user);
 
@@ -172,6 +177,7 @@ public class AuthorizationAuditService {
                 .map(AuthorizationAuditResponseDTO::fromEntity);
     }
 
+    @Transactional(readOnly = true)
     public AuthorizationSummaryDTO getSummaryMetrics() {
         long totalDecisions = authorizationAuditLogRepository.count();
         long grantedCount = authorizationAuditLogRepository.countByDecision(AuthorizationAuditLog.DECISION_GRANTED);
@@ -190,6 +196,7 @@ public class AuthorizationAuditService {
         return new AuthorizationSummaryDTO(totalDecisions, grantedCount, deniedCount, denialRate, lastDecisionAt);
     }
 
+    @Transactional(readOnly = true)
     public Page<AuthorizationAuditResponseDTO> getAuditsForCurrentUser(UserDetails userDetails, Pageable pageable) {
         String email = userDetails != null ? userDetails.getUsername() : extractCurrentUsername();
         if (email == null) {
@@ -199,11 +206,13 @@ public class AuthorizationAuditService {
                 .map(AuthorizationAuditResponseDTO::fromEntity);
     }
 
+    @Transactional(readOnly = true)
     public Page<AuthorizationAuditResponseDTO> getAuditsForUser(Long userId, Pageable pageable) {
         return authorizationAuditLogRepository.findByUserIdOrderByTimestampDesc(userId, pageable)
                 .map(AuthorizationAuditResponseDTO::fromEntity);
     }
 
+    @Transactional(readOnly = true)
     public AuthorizationAuditResponseDTO getAuditById(Long id) {
         AuthorizationAuditLog log = authorizationAuditLogRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Authorization audit log not found with id: " + id));

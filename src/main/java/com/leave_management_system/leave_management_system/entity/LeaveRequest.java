@@ -68,6 +68,7 @@ public class LeaveRequest {
     private LocalDateTime hrApprovedAt;
 
     @OneToMany(mappedBy = "leaveRequest", cascade = CascadeType.ALL, orphanRemoval = true)
+    @org.hibernate.annotations.BatchSize(size = 50)
     private java.util.List<LeaveRequestSignoff> signoffs = new java.util.ArrayList<>();
 
     @Version

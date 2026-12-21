@@ -33,12 +33,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
+@Transactional
 @PreAuthorize("hasAuthority('EMPLOYEE_UPDATE')")
 public class EmployeeService {
 
@@ -123,12 +125,14 @@ public class EmployeeService {
         return EmployeeResponseDTO.fromEntity(employeeRepository.save(employee));
     }
 
+    @Transactional(readOnly = true)
     @PreAuthorize("hasAuthority('EMPLOYEE_VIEW')")
     public Page<EmployeeResponseDTO> getAllEmployees(Pageable pageable) {
         return employeeRepository.findAll(pageable)
                 .map(EmployeeResponseDTO::fromEntity);
     }
 
+    @Transactional(readOnly = true)
     @PreAuthorize("@securityService.canViewEmployee(authentication, #id)")
     public EmployeeResponseDTO getEmployeeById(Long id) {
         Employee employee = employeeRepository.findById(id)
@@ -197,12 +201,14 @@ public class EmployeeService {
         return EmployeeResponseDTO.fromEntity(employeeRepository.save(employee));
     }
 
+    @Transactional(readOnly = true)
     @PreAuthorize("hasAuthority('EMPLOYEE_VIEW')")
     public Page<EmployeeResponseDTO> searchEmployees(String keyword, Pageable pageable) {
         return employeeRepository.searchByKeyword(keyword, pageable)
                 .map(EmployeeResponseDTO::fromEntity);
     }
 
+    @Transactional(readOnly = true)
     @PreAuthorize("hasAuthority('EMPLOYEE_VIEW')")
     public List<EmployeeResponseDTO> getEmployeesByDepartmentId(Long departmentId) {
         return employeeRepository.findByDepartmentId(departmentId).stream()
@@ -254,6 +260,7 @@ public class EmployeeService {
         return EmployeeResponseDTO.fromEntity(employeeRepository.save(employee));
     }
 
+    @Transactional(readOnly = true)
     @PreAuthorize("isAuthenticated()")
     public EmployeeResponseDTO getMyProfile(Authentication authentication) {
         String email = authentication.getName();
@@ -279,6 +286,7 @@ public class EmployeeService {
         return EmployeeResponseDTO.fromEntity(employeeRepository.save(employee));
     }
 
+    @Transactional(readOnly = true)
     @PreAuthorize("isAuthenticated()")
     public EmployeeHierarchyDTO getMyHierarchy(Authentication authentication) {
         String email = authentication.getName();
@@ -353,6 +361,7 @@ public class EmployeeService {
         return EmployeeResponseDTO.fromEntity(employee);
     }
 
+    @Transactional(readOnly = true)
     @PreAuthorize("hasAuthority('EMPLOYEE_VIEW')")
     public List<EmployeeResponseDTO> getManagerTeam(Long managerId) {
         return employeeRepository.findTeamByManagerId(managerId).stream()
@@ -360,6 +369,7 @@ public class EmployeeService {
                 .collect(Collectors.toList());
     }
 
+    @Transactional(readOnly = true)
     @PreAuthorize("hasAuthority('EMPLOYEE_VIEW') or hasAuthority('LEAVE_VIEW_TEAM')")
     public TeamHierarchyDTO getTeamHierarchy(Long managerId) {
         Employee manager = employeeRepository.findById(managerId)
@@ -434,6 +444,7 @@ public class EmployeeService {
         }
     }
 
+    @Transactional(readOnly = true)
     @PreAuthorize("@securityService.canViewEmployee(authentication, #employeeId)")
     public EmployeeHierarchyDTO getEmployeeHierarchy(Long employeeId) {
         Employee employee = employeeRepository.findById(employeeId)

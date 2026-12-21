@@ -43,9 +43,9 @@ public class ManagerController {
             @ApiResponse(responseCode = "200", description = "Successfully retrieved list")
     })
     public List<EmployeeResponseDTO> getMyTeam(Authentication authentication) {
-        Employee manager = securityService.getAuthenticatedEmployee(authentication)
+        Long managerId = securityService.getAuthenticatedEmployeeId(authentication)
                 .orElseThrow(() -> new IllegalStateException("Authenticated user is not linked to an employee record"));
-        return employeeService.getManagerTeam(manager.getId());
+        return employeeService.getManagerTeam(managerId);
     }
 
     @PreAuthorize("hasAuthority('LEAVE_VIEW_TEAM')")
@@ -55,9 +55,9 @@ public class ManagerController {
             @ApiResponse(responseCode = "200", description = "Successfully retrieved team hierarchy")
     })
     public TeamHierarchyDTO getMyTeamHierarchy(Authentication authentication) {
-        Employee manager = securityService.getAuthenticatedEmployee(authentication)
+        Long managerId = securityService.getAuthenticatedEmployeeId(authentication)
                 .orElseThrow(() -> new IllegalStateException("Authenticated user is not linked to an employee record"));
-        return employeeService.getTeamHierarchy(manager.getId());
+        return employeeService.getTeamHierarchy(managerId);
     }
 
     @PreAuthorize("@securityService.canViewManagerTeam(authentication, #id)")
@@ -91,8 +91,8 @@ public class ManagerController {
             @ApiResponse(responseCode = "200", description = "Successfully retrieved list")
     })
     public List<LeaveResponseDTO> getMyTeamLeaveRequests(Authentication authentication) {
-        Employee manager = securityService.getAuthenticatedEmployee(authentication)
+        Long managerId = securityService.getAuthenticatedEmployeeId(authentication)
                 .orElseThrow(() -> new IllegalStateException("Authenticated user is not linked to an employee record"));
-        return leaveRequestService.getTeamLeaveRequests(manager.getId());
+        return leaveRequestService.getTeamLeaveRequests(managerId);
     }
 }

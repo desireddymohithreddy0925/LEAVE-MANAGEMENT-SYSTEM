@@ -263,17 +263,20 @@ public class LeaveRequestService {
         return new OverlapCheckResponseDTO(hasOverlap, message, conflictingDtos);
     }
 
+    @Transactional(readOnly = true)
     public List<LeaveResponseDTO> getAllLeaveRequests() {
         return leaveRequestRepository.findAll().stream()
                 .map(LeaveResponseDTO::fromEntity)
                 .collect(Collectors.toList());
     }
 
+    @Transactional(readOnly = true)
     public Page<LeaveResponseDTO> searchLeaveRequests(Long employeeId, LeaveStatus status, LocalDate startDate,
             LocalDate endDate, Long leaveTypeId, Pageable pageable) {
         return searchLeaveRequests(employeeId, status, startDate, endDate, leaveTypeId, null, pageable);
     }
 
+    @Transactional(readOnly = true)
     public Page<LeaveResponseDTO> searchLeaveRequests(Long employeeId, LeaveStatus status, LocalDate startDate,
             LocalDate endDate, Long leaveTypeId, Long departmentId, Pageable pageable) {
         Specification<LeaveRequest> spec = (root, query, cb) -> {
@@ -306,6 +309,7 @@ public class LeaveRequestService {
         return leaveRequestRepository.findAll(spec, pageable).map(LeaveResponseDTO::fromEntity);
     }
 
+    @Transactional(readOnly = true)
     @PreAuthorize("@securityService.isSelf(authentication, #employeeId) or hasAuthority('ROLE_ADMIN') or hasAuthority('ROLE_HR')")
     public Page<LeaveResponseDTO> getMyLeaveRequests(Long employeeId, LeaveStatus status, Integer year, Pageable pageable) {
         Specification<LeaveRequest> spec = (root, query, cb) -> {
@@ -336,6 +340,7 @@ public class LeaveRequestService {
         return LeaveResponseDTO.fromEntity(leaveRequest);
     }
 
+    @Transactional(readOnly = true)
     @PreAuthorize("@securityService.canViewEmployee(authentication, #employeeId)")
     public List<LeaveResponseDTO> getLeaveRequestsByEmployee(Long employeeId) {
         Employee employee = employeeRepository.findById(employeeId)
@@ -345,12 +350,14 @@ public class LeaveRequestService {
                 .collect(Collectors.toList());
     }
 
+    @Transactional(readOnly = true)
     public List<LeaveResponseDTO> getLeaveRequestsByStatus(LeaveStatus status) {
         return leaveRequestRepository.findByStatus(status).stream()
                 .map(LeaveResponseDTO::fromEntity)
                 .collect(Collectors.toList());
     }
 
+    @Transactional(readOnly = true)
     @PreAuthorize("hasAuthority('LEAVE_VIEW_TEAM')")
     public List<LeaveResponseDTO> getTeamLeaveRequests(Long managerId) {
         return leaveRequestRepository.findTeamLeaveRequestsByManagerId(managerId).stream()
@@ -587,6 +594,7 @@ public class LeaveRequestService {
         return LeaveResponseDTO.fromEntity(saved);
     }
 
+    @Transactional(readOnly = true)
     @PreAuthorize("@securityService.canViewLeaveRequest(authentication, #id)")
     public java.util.List<LeaveSignoffResponseDTO> getLeaveRequestSignoffs(Long id) {
         LeaveRequest leaveRequest = leaveRequestRepository.findById(id)
@@ -599,6 +607,7 @@ public class LeaveRequestService {
         return java.util.Collections.emptyList();
     }
 
+    @Transactional
     public void deleteLeaveRequest(Long id) {
         LeaveRequest existing = leaveRequestRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Leave request not found"));

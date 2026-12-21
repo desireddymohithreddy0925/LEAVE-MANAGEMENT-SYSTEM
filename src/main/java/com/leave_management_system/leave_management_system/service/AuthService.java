@@ -66,6 +66,7 @@ public class AuthService {
         return new AuthResponseDTO(jwt, rawRefreshToken, UserResponseDTO.fromEntity(user));
     }
 
+    @Transactional
     public AuthResponseDTO register(RegisterRequestDTO registerRequest) {
         if (userRepository.existsByEmail(registerRequest.getEmail())) {
             throw new DuplicateResourceException("Email already exists");
@@ -140,6 +141,7 @@ public class AuthService {
         return new AuthResponseDTO(token, newRawRefreshToken, UserResponseDTO.fromEntity(user));
     }
 
+    @Transactional
     public void logout(String refreshToken) {
         String tokenOwnerEmail = refreshTokenService.findByToken(refreshToken)
                 .map(RefreshToken::getUser)

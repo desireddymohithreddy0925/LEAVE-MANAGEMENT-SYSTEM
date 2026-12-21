@@ -370,6 +370,7 @@ public class SecurityEventManagementService {
         }
     }
 
+    @Transactional(readOnly = true)
     public Page<SecurityEventResponseDTO> searchSecurityEvents(
             String eventType,
             SecurityEventSeverity severity,
@@ -419,6 +420,7 @@ public class SecurityEventManagementService {
         return securityEventRepository.findAll(spec, pageable).map(this::mapToDTO);
     }
 
+    @Transactional(readOnly = true)
     public SecurityEventResponseDTO getSecurityEventById(Long id) {
         SecurityEvent event = securityEventRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Security event not found with ID: " + id));
@@ -481,6 +483,7 @@ public class SecurityEventManagementService {
         }
     }
 
+    @Transactional(readOnly = true)
     public SecurityEventSummaryDTO getSummary() {
         long totalEvents = securityEventRepository.count();
         long openCount = securityEventRepository.countByStatus(SecurityEventStatus.OPEN);

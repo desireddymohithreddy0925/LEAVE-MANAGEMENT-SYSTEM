@@ -313,7 +313,7 @@ public class TransactionIntegrityAndIdempotencyAuditIntegrationTest {
         annualLeave.setActive(true);
         annualLeave = leaveTypeRepository.save(annualLeave);
 
-        int currentYear = LocalDate.now().getYear();
+        int currentYear = getNextMonday().getYear();
         employeeBalance = new LeaveBalance();
         employeeBalance.setEmployee(regularEmployee);
         employeeBalance.setLeaveType(annualLeave);
@@ -954,6 +954,12 @@ public class TransactionIntegrityAndIdempotencyAuditIntegrationTest {
         LocalDate date = LocalDate.now().plusDays(1);
         while (date.getDayOfWeek().getValue() != 1) { // 1 = Monday
             date = date.plusDays(1);
+        }
+        if (date.getYear() != date.plusDays(6).getYear()) {
+            date = LocalDate.of(date.getYear() + 1, 1, 1);
+            while (date.getDayOfWeek().getValue() != 1) {
+                date = date.plusDays(1);
+            }
         }
         return date;
     }

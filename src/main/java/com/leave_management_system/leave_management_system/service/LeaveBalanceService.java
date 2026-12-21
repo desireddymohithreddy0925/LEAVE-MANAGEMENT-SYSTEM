@@ -84,6 +84,7 @@ public class LeaveBalanceService {
         return "system";
     }
 
+    @Transactional
     @AuditAction(action = "BALANCE_CREATED", entityType = "LeaveBalance")
     public LeaveBalanceResponseDTO createLeaveBalance(LeaveBalanceRequestDTO dto) {
         if (dto.getEmployeeId() == null) {
@@ -153,12 +154,14 @@ public class LeaveBalanceService {
         return LeaveBalanceResponseDTO.fromEntity(saved);
     }
 
+    @Transactional(readOnly = true)
     public List<LeaveBalanceResponseDTO> getAllLeaveBalances() {
         return leaveBalanceRepository.findAll().stream()
                 .map(LeaveBalanceResponseDTO::fromEntity)
                 .collect(Collectors.toList());
     }
 
+    @Transactional(readOnly = true)
     public LeaveBalanceResponseDTO getLeaveBalanceById(Long id) {
         LeaveBalance balance = leaveBalanceRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(
@@ -166,26 +169,30 @@ public class LeaveBalanceService {
         return LeaveBalanceResponseDTO.fromEntity(balance);
     }
 
+    @Transactional(readOnly = true)
     public LeaveBalance getLeaveBalanceEntityById(Long id) {
         return leaveBalanceRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Leave balance not found with id: " + id));
     }
 
-    @PreAuthorize("@securityService.canViewEmployee(authentication, #employeeId)")
+    @Transactional(readOnly = true)
+    @PreAuthorize("@securityService.isSelf(authentication, #employeeId) or hasAuthority('ROLE_ADMIN') or hasAuthority('ROLE_HR') or @securityService.isManagerOfEmployee(authentication, #employeeId)")
     public List<LeaveBalanceResponseDTO> getBalancesByEmployee(Long employeeId) {
         return getBalancesByEmployee(employeeId, null);
     }
 
-    @PreAuthorize("@securityService.canViewEmployee(authentication, #employeeId)")
+    @Transactional(readOnly = true)
+    @PreAuthorize("@securityService.isSelf(authentication, #employeeId) or hasAuthority('ROLE_ADMIN') or hasAuthority('ROLE_HR') or @securityService.isManagerOfEmployee(authentication, #employeeId)")
     public List<LeaveBalanceResponseDTO> getBalancesByEmployee(Long employeeId, Integer year) {
-        Employee employee = employeeRepository.findById(employeeId)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Employee not found with id: " + employeeId));
-
         List<LeaveBalance> balances = (year != null)
-                ? leaveBalanceRepository.findByEmployeeAndYear(employee, year)
-                : leaveBalanceRepository.findByEmployee(employee);
+                ? leaveBalanceRepository.findByEmployeeIdAndYear(employeeId, year)
+                : leaveBalanceRepository.findByEmployeeId(employeeId);
+
+        if (balances.isEmpty() && !employeeRepository.existsById(employeeId)) {
+            throw new ResourceNotFoundException(
+                    "Employee not found with id: " + employeeId);
+        }
 
         return balances.stream()
                 .map(LeaveBalanceResponseDTO::fromEntity)

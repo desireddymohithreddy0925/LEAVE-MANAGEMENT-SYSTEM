@@ -1,6 +1,10 @@
 package com.leave_management_system.leave_management_system.repository;
 
 import com.leave_management_system.leave_management_system.entity.LeaveRequest;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
@@ -22,12 +26,26 @@ public interface LeaveRequestRepository extends JpaRepository<LeaveRequest, Long
     @Lock(LockModeType.OPTIMISTIC_FORCE_INCREMENT)
     @Query("SELECT lr FROM LeaveRequest lr WHERE lr.id = :id")
     Optional<LeaveRequest> findByIdWithOptimisticLock(@Param("id") Long id);
+
+    @Override
+    @EntityGraph(attributePaths = {"employee", "employee.user", "employee.department", "employee.department.manager", "employee.manager", "leaveType", "managerApprovedBy", "hrApprovedBy"})
+    Page<LeaveRequest> findAll(Specification<LeaveRequest> spec, Pageable pageable);
+
+    @Override
+    @EntityGraph(attributePaths = {"employee", "employee.user", "employee.department", "employee.department.manager", "employee.manager", "leaveType", "managerApprovedBy", "hrApprovedBy"})
+    List<LeaveRequest> findAll();
+
+    @EntityGraph(attributePaths = {"employee", "employee.user", "employee.department", "employee.department.manager", "employee.manager", "leaveType", "managerApprovedBy", "hrApprovedBy"})
     List<LeaveRequest> findByEmployee(Employee employee);
+
+    @EntityGraph(attributePaths = {"employee", "employee.user", "employee.department", "employee.department.manager", "employee.manager", "leaveType", "managerApprovedBy", "hrApprovedBy"})
     List<LeaveRequest> findByStatus(LeaveStatus status);
+
     List<LeaveRequest> findByEmployee_Manager_Id(Long managerId);
     boolean existsByLeaveType(LeaveType leaveType);
     boolean existsByEmployeeAndLeaveTypeAndStatusIn(Employee employee, LeaveType leaveType, List<LeaveStatus> statuses);
 
+    @EntityGraph(attributePaths = {"employee", "employee.user", "employee.department", "employee.department.manager", "employee.manager", "leaveType", "managerApprovedBy", "hrApprovedBy"})
     @Query("SELECT lr FROM LeaveRequest lr WHERE " +
            "(lr.employee.manager.id = :managerId OR lr.employee.department.manager.id = :managerId) " +
            "AND lr.employee.id != :managerId")
@@ -42,6 +60,7 @@ public interface LeaveRequestRepository extends JpaRepository<LeaveRequest, Long
                                 @Param("endDate") LocalDate endDate,
                                 @Param("statuses") List<LeaveStatus> statuses);
 
+    @EntityGraph(attributePaths = {"employee", "employee.user", "employee.department", "employee.department.manager", "employee.manager", "leaveType", "managerApprovedBy", "hrApprovedBy"})
     @Query("SELECT lr FROM LeaveRequest lr WHERE lr.employee = :employee " +
            "AND lr.status IN (:statuses) " +
            "AND lr.startDate <= :endDate " +

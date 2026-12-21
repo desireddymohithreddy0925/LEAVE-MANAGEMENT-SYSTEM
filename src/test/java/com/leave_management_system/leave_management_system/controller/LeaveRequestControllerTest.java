@@ -123,9 +123,7 @@ class LeaveRequestControllerTest {
                 "emp@example.com", null, List.of(new SimpleGrantedAuthority("ROLE_EMPLOYEE")));
         SecurityContextHolder.getContext().setAuthentication(empAuth);
 
-        Employee emp = new Employee();
-        emp.setId(7L);
-        when(securityService.getAuthenticatedEmployee(empAuth)).thenReturn(Optional.of(emp));
+        when(securityService.getAuthenticatedEmployeeId(empAuth)).thenReturn(Optional.of(7L));
 
         LeaveRequestDTO request = createValidLeaveRequestDTO();
         LeaveResponseDTO response = new LeaveResponseDTO();
@@ -193,9 +191,7 @@ class LeaveRequestControllerTest {
     void getMyLeaveRequests_Success() throws Exception {
         UsernamePasswordAuthenticationToken empAuth = new UsernamePasswordAuthenticationToken(
                 "emp@example.com", null, List.of(new SimpleGrantedAuthority("ROLE_EMPLOYEE")));
-        Employee emp = new Employee();
-        emp.setId(7L);
-        when(securityService.getAuthenticatedEmployee(empAuth)).thenReturn(Optional.of(emp));
+        when(securityService.getAuthenticatedEmployeeId(empAuth)).thenReturn(Optional.of(7L));
 
         LeaveResponseDTO dto = new LeaveResponseDTO();
         dto.setId(10L);

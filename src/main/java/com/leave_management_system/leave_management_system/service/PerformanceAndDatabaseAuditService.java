@@ -32,6 +32,7 @@ public class PerformanceAndDatabaseAuditService {
 
     private final DataSource dataSource;
     private final JdbcTemplate jdbcTemplate;
+    private volatile List<String> cachedVerifiedIndexes;
 
     @Autowired
     public PerformanceAndDatabaseAuditService(DataSource dataSource, JdbcTemplate jdbcTemplate) {
@@ -98,46 +99,54 @@ public class PerformanceAndDatabaseAuditService {
      */
     public QueryPerformanceDiagnosticsDTO getQueryPerformanceDiagnostics() {
         QueryPerformanceDiagnosticsDTO dto = new QueryPerformanceDiagnosticsDTO();
-        List<String> indexes = new ArrayList<>();
-        int tablesChecked = 0;
-
         String[] targetTables = {
                 "LEAVE_REQUESTS", "LEAVE_BALANCES", "EMPLOYEES", "USERS",
                 "IDEMPOTENCY_KEYS", "TRANSACTION_REVIEWS"
         };
+        List<String> indexes = cachedVerifiedIndexes;
+        int tablesChecked = targetTables.length;
 
-        try (Connection conn = dataSource.getConnection()) {
-            DatabaseMetaData metaData = conn.getMetaData();
-            for (String tableName : targetTables) {
-                // Check both uppercase and lowercase to accommodate PostgreSQL and H2
-                ResultSet rs = metaData.getIndexInfo(null, null, tableName, false, false);
-                boolean foundForTable = false;
-                while (rs.next()) {
-                    String indexName = rs.getString("INDEX_NAME");
-                    String columnName = rs.getString("COLUMN_NAME");
-                    if (indexName != null && columnName != null) {
-                        indexes.add(tableName + " -> " + indexName + " (" + columnName + ")");
-                        foundForTable = true;
-                    }
-                }
-                rs.close();
-
-                if (!foundForTable) {
-                    ResultSet rsLower = metaData.getIndexInfo(null, null, tableName.toLowerCase(), false, false);
-                    while (rsLower.next()) {
-                        String indexName = rsLower.getString("INDEX_NAME");
-                        String columnName = rsLower.getString("COLUMN_NAME");
+        if (indexes == null) {
+            List<String> discovered = new ArrayList<>();
+            try (Connection conn = dataSource.getConnection()) {
+                DatabaseMetaData metaData = conn.getMetaData();
+                String productName = metaData.getDatabaseProductName();
+                boolean preferLowerCase = productName != null && productName.toLowerCase().contains("postgresql");
+                for (String tableName : targetTables) {
+                    String primaryName = preferLowerCase ? tableName.toLowerCase() : tableName;
+                    ResultSet rs = metaData.getIndexInfo(null, null, primaryName, false, false);
+                    boolean foundPrimary = false;
+                    while (rs.next()) {
+                        String indexName = rs.getString("INDEX_NAME");
+                        String columnName = rs.getString("COLUMN_NAME");
                         if (indexName != null && columnName != null) {
-                            indexes.add(tableName.toLowerCase() + " -> " + indexName + " (" + columnName + ")");
+                            discovered.add(primaryName + " -> " + indexName + " (" + columnName + ")");
+                            foundPrimary = true;
                         }
                     }
-                    rsLower.close();
+                    rs.close();
+
+                    if (!foundPrimary) {
+                        String fallbackName = preferLowerCase ? tableName : tableName.toLowerCase();
+                        ResultSet rsFallback = metaData.getIndexInfo(null, null, fallbackName, false, false);
+                        while (rsFallback.next()) {
+                            String indexName = rsFallback.getString("INDEX_NAME");
+                            String columnName = rsFallback.getString("COLUMN_NAME");
+                            if (indexName != null && columnName != null) {
+                                discovered.add(fallbackName + " -> " + indexName + " (" + columnName + ")");
+                            }
+                        }
+                        rsFallback.close();
+                    }
                 }
-                tablesChecked++;
+            } catch (SQLException ex) {
+                log.warn("Error reading database index metadata: {}", ex.getMessage());
+                dto.getRecommendations().add("Database index metadata inspection encountered error: " + ex.getMessage());
             }
-        } catch (SQLException ex) {
-            log.warn("Error reading database index metadata: {}", ex.getMessage());
-            dto.getRecommendations().add("Database index metadata inspection encountered error: " + ex.getMessage());
+            indexes = List.copyOf(discovered);
+            if (!indexes.isEmpty()) {
+                cachedVerifiedIndexes = indexes;
+            }
         }
 
         dto.setMonitoredTablesCount(tablesChecked);
@@ -145,13 +154,14 @@ public class PerformanceAndDatabaseAuditService {
         dto.setIndexesVerified(indexes);
         dto.setStatus("OPTIMAL");
 
-        dto.getnPlusOneProtections().add("LeaveRequest queries utilize JOIN FETCH for employee, leaveType, and department");
-        dto.getnPlusOneProtections().add("Employee queries utilize indexed user_id foreign keys and bidirectional references");
+        dto.getnPlusOneProtections().add("spring.jpa.open-in-view=false releases HikariCP connections prior to HTTP response serialization");
+        dto.getnPlusOneProtections().add("LeaveRequest, Employee, Department, LeaveBalance & Audit queries utilize @EntityGraph for ToOne joins and @BatchSize(50) for signoff collections");
+        dto.getnPlusOneProtections().add("Employee queries utilize indexed user_id foreign keys and eager graph loading");
         dto.getnPlusOneProtections().add("Idempotency filter queries utilize unique constraint UK_IDEMPOTENCY_KEY_USER");
         dto.getnPlusOneProtections().add("Pessimistic row-level locking avoids lock escalation across entire tables");
 
-        dto.getRecommendations().add("Maintain connection pool maximum-pool-size between 10 and 30 connections based on CPU core count");
-        dto.getRecommendations().add("Enable leak-detection-threshold in staging and production to track long-running transactions");
+        dto.getRecommendations().add("Maintain connection pool maximum-pool-size between 10 and 30 connections based on CPU core count (configured: prod=20, staging=10)");
+        dto.getRecommendations().add("Enforce leak-detection-threshold=10000ms and Hibernate LOG_QUERIES_SLOWER_THAN_MS=200ms in staging and production telemetry");
 
         return dto;
     }

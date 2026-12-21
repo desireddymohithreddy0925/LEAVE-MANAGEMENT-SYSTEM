@@ -48,11 +48,11 @@ public class LeaveBalanceController {
             Authentication authentication,
             @RequestParam(required = false) Integer year) {
 
-        Employee employee = securityService.getAuthenticatedEmployee(authentication)
+        Long employeeId = securityService.getAuthenticatedEmployeeId(authentication)
                 .orElseThrow(() -> new ResourceNotFoundException("Authenticated employee not found"));
 
         return ResponseEntity.ok(
-                leaveBalanceService.getBalancesByEmployee(employee.getId(), year)
+                leaveBalanceService.getBalancesByEmployee(employeeId, year)
         );
     }
 

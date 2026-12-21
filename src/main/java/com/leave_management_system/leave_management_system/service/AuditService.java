@@ -151,6 +151,7 @@ public class AuditService {
         }
     }
 
+    @Transactional(readOnly = true)
     public Page<AuditLogResponseDTO> searchAuditLogs(
             Long userId,
             String action,
@@ -199,12 +200,14 @@ public class AuditService {
         return searchAuditLogs(userId, action, entityType, null, startDate, endDate, pageable);
     }
 
+    @Transactional(readOnly = true)
     public AuditLogResponseDTO getAuditLogById(Long id) {
         AuditLog auditLog = auditLogRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Audit log not found with id: " + id));
         return AuditLogResponseDTO.fromEntity(auditLog);
     }
 
+    @Transactional(readOnly = true)
     public Page<AuditLogResponseDTO> getAuditLogsByEntity(String entityType, Long entityId, Pageable pageable) {
         return searchAuditLogs(null, null, entityType, entityId, null, null, pageable);
     }

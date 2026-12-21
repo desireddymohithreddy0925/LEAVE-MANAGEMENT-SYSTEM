@@ -117,9 +117,9 @@ public class SensitiveDataController {
             @ApiResponse(responseCode = "404", description = "Employee profile not found")
     })
     public ResponseEntity<PersonalDataExportDTO> exportMyPersonalData(Authentication authentication) {
-        Employee employee = securityAuthorizationService.getAuthenticatedEmployee(authentication)
+        Long employeeId = securityAuthorizationService.getAuthenticatedEmployeeId(authentication)
                 .orElseThrow(() -> new ResourceNotFoundException("Authenticated employee profile not found"));
-        PersonalDataExportDTO export = anonymizationService.exportPersonalData(employee.getId());
+        PersonalDataExportDTO export = anonymizationService.exportPersonalData(employeeId);
         return ResponseEntity.ok(export);
     }
 

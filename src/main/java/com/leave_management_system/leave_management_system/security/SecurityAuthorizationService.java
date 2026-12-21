@@ -12,10 +12,12 @@ import com.leave_management_system.leave_management_system.repository.Transactio
 import org.springframework.context.annotation.Lazy;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Optional;
 
 @Service("securityService")
+@Transactional(readOnly = true)
 public class SecurityAuthorizationService {
 
     private final EmployeeRepository employeeRepository;
@@ -44,13 +46,28 @@ public class SecurityAuthorizationService {
         return employeeRepository.findByUserEmail(email);
     }
 
+    public Optional<Long> getAuthenticatedEmployeeId(Authentication authentication) {
+        return resolveAuthenticatedEmployeeId(authentication);
+    }
+
+    private Optional<Long> resolveAuthenticatedEmployeeId(Authentication authentication) {
+        if (authentication == null || !authentication.isAuthenticated()) {
+            return Optional.empty();
+        }
+        String email = authentication.getName();
+        Optional<Long> id = employeeRepository.findIdByUserEmail(email);
+        if (id != null && id.isPresent()) {
+            return id;
+        }
+        return employeeRepository.findByUserEmail(email).map(Employee::getId);
+    }
+
     public boolean isSelf(Authentication authentication, Long targetEmployeeId) {
         if (authentication == null || !authentication.isAuthenticated() || targetEmployeeId == null) {
             return false;
         }
-        String email = authentication.getName();
-        return employeeRepository.findByUserEmail(email)
-                .map(e -> targetEmployeeId.equals(e.getId()))
+        return resolveAuthenticatedEmployeeId(authentication)
+                .map(id -> targetEmployeeId.equals(id))
                 .orElse(false);
     }
 
@@ -60,6 +77,10 @@ public class SecurityAuthorizationService {
         }
         String email = authentication.getName();
         if (userRepository != null) {
+            Optional<Long> id = userRepository.findIdByEmail(email);
+            if (id != null && id.isPresent()) {
+                return targetUserId.equals(id.get());
+            }
             return userRepository.findByEmail(email)
                     .map(u -> targetUserId.equals(u.getId()))
                     .orElse(false);
@@ -68,8 +89,8 @@ public class SecurityAuthorizationService {
     }
 
     public boolean isManagerOfEmployee(Authentication authentication, Long targetEmployeeId) {
-        return getAuthenticatedEmployee(authentication)
-                .map(manager -> isManagerOfEmployee(manager.getId(), targetEmployeeId))
+        return resolveAuthenticatedEmployeeId(authentication)
+                .map(managerId -> isManagerOfEmployee(managerId, targetEmployeeId))
                 .orElse(false);
     }
 
@@ -136,8 +157,8 @@ public class SecurityAuthorizationService {
         boolean hasTeamView = authentication.getAuthorities().stream()
                 .anyMatch(a -> a.getAuthority().equals("LEAVE_VIEW_TEAM"));
         if (hasTeamView) {
-            boolean matches = getAuthenticatedEmployee(authentication)
-                    .map(emp -> emp.getId().equals(targetManagerId))
+            boolean matches = resolveAuthenticatedEmployeeId(authentication)
+                    .map(id -> id.equals(targetManagerId))
                     .orElse(false);
             if (matches) {
                 audit(authentication, "TEAM_VIEW_CHECK", "Manager#" + targetManagerId, "LEAVE_VIEW_TEAM", true, "Authorized as self manager");
