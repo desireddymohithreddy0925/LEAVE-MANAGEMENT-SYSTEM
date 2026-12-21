@@ -324,6 +324,16 @@ jobs:
             --exit-code 0 \
             leave-management-frontend:ci
 
+      - name: Export Audited Container Images for E2E
+        run: docker save -o /tmp/ci-images.tar leave-management-system:ci leave-management-frontend:ci
+
+      - name: Upload Audited Container Images Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-docker-images
+          path: /tmp/ci-images.tar
+          retention-days: 1
+
   # ============================================================================
   # 4. Live Docker Compose End-to-End Deployment Verification
   # ============================================================================
@@ -361,8 +371,17 @@ jobs:
       - name: Make Validation Suite Executable
         run: chmod +x ./validate-docker-deployment.sh
 
-      - name: Build and Start Compose Cluster
-        run: docker compose up --build -d
+      - name: Download Audited Container Images Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: ci-docker-images
+          path: /tmp/ci-images
+
+      - name: Load Audited Images and Start Compose Cluster
+        run: |
+          docker load -i /tmp/ci-images/ci-images.tar
+          rm -f /tmp/ci-images/ci-images.tar
+          docker compose up -d --no-build
 
       - name: Execute Complete Deployment Validation Suite
         run: ./validate-docker-deployment.sh
