@@ -12,7 +12,7 @@ interface ProtectedRouteProps {
 }
 
 export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, allowedRoles }) => {
-  const { isAuthenticated, isLoading, hasAnyRole } = useAuth();
+  const { isAuthenticated, isLoading, hasAnyRole, suppressRedirectFrom } = useAuth();
   const location = useLocation();
 
   if (isLoading) {
@@ -20,7 +20,11 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, allowe
   }
 
   if (!isAuthenticated) {
-    return <Navigate to="/login" state={{ from: location }} replace />;
+    return suppressRedirectFrom ? (
+      <Navigate to="/login" replace />
+    ) : (
+      <Navigate to="/login" state={{ from: location }} replace />
+    );
   }
 
   // If specific roles are required, verify user has at least one of them

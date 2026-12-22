@@ -21,6 +21,8 @@ export interface MockAuthContextValue {
   isLoading: boolean;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
+  suppressRedirectFrom?: boolean;
+  clearSuppressRedirectFrom?: () => void;
   refreshProfile: () => Promise<void>;
   hasRole: (role: RoleType | string) => boolean;
   hasAnyRole: (requiredRoles: (RoleType | string)[]) => boolean;

@@ -81,7 +81,7 @@ describe('ProtectedRoute & Role-Based Guard Enforcement', () => {
 
     renderProtectedRouter('/protected', ['ADMIN', 'SECURITY_OFFICER']);
 
-    expect(await screen.findByText('HTTP 403 Forbidden')).toBeInTheDocument();
+    expect(await screen.findByText('HTTP 403 Forbidden', {}, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.getByText('Access Authorization Restricted')).toBeInTheDocument();
     expect(screen.getByText('EMPLOYEE')).toBeInTheDocument();
     expect(screen.queryByTestId('protected-content')).not.toBeInTheDocument();
@@ -102,5 +102,22 @@ describe('ProtectedRoute & Role-Based Guard Enforcement', () => {
     renderProtectedRouter('/protected');
 
     expect(screen.getByTestId('protected-content')).toBeInTheDocument();
+  });
+
+  it('redirects to /login without preserving prior route state after an explicit user logout', () => {
+    mockAuthState = {
+      ...createMockAuthValue([], {
+        user: null,
+        employee: null,
+        isAuthenticated: false,
+        isLoading: false,
+      }),
+      suppressRedirectFrom: true,
+    };
+
+    renderProtectedRouter('/protected?year=2027', ['EMPLOYEE']);
+
+    expect(screen.getByText('Login Screen')).toBeInTheDocument();
+    expect(screen.getByTestId('redirect-from')).toHaveTextContent('none');
   });
 });

@@ -149,6 +149,8 @@ test.describe('Phase 14 Day 6 Frontend Performance & Lazy-Chunk Audit (Real Prod
     // 4. Admin / Global Approval queue tab switching: must NOT repeat full queue fetches per tab click
     const admin = getAdminCredentials();
     await loginThroughUi(page, admin.email, admin.password);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await page.waitForLoadState('networkidle');
 
     const approvalApiUrls: string[] = [];
     const approvalListener = (req: import('@playwright/test').Request) => {

@@ -121,7 +121,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({ mobileOpen, onClose
 
   const handleLogout = useCallback(async () => {
     await logout();
-    navigate('/login');
+    navigate('/login', { replace: true, state: null });
     onClose();
   }, [logout, navigate, onClose]);
 

@@ -32,7 +32,7 @@ import { parseApiError } from '../utils/organizationUtils';
 export const Login: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { login, isAuthenticated } = useAuth();
+  const { login, isAuthenticated, clearSuppressRedirectFrom } = useAuth();
   const { showSuccess } = useNotification();
 
   const [email, setEmail] = useState('');
@@ -66,6 +66,10 @@ export const Login: React.FC = () => {
       setSessionNotice('Access Denied: You do not have permission to view that module. Please sign in with an authorized account.');
     }
   }, [location.search]);
+
+  useEffect(() => {
+    clearSuppressRedirectFrom?.();
+  }, [clearSuppressRedirectFrom]);
 
   // If already authenticated when opening /login directly, redirect cleanly without racing submit handler
   useEffect(() => {

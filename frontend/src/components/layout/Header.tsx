@@ -46,7 +46,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({ onToggleSidebar, mobi
   const handleLogout = useCallback(async () => {
     handleCloseMenu();
     await logout();
-    navigate('/login');
+    navigate('/login', { replace: true, state: null });
   }, [handleCloseMenu, logout, navigate]);
 
   // Resolve display name and role

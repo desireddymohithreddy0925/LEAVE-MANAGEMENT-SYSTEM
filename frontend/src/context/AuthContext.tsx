@@ -32,6 +32,8 @@ export interface AuthContextType {
   isEmployee: boolean;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
+  suppressRedirectFrom?: boolean;
+  clearSuppressRedirectFrom?: () => void;
   refreshProfile: () => Promise<void>;
   hasRole: (role: RoleType | string) => boolean;
   hasAnyRole: (roles: (RoleType | string)[]) => boolean;
@@ -45,6 +47,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [hasAccessToken, setHasAccessToken] = useState<boolean>(() => Boolean(getStoredAccessToken()));
   const [employee, setEmployee] = useState<Employee | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [suppressRedirectFrom, setSuppressRedirectFrom] = useState<boolean>(false);
 
   useEffect(() => {
     return subscribeToAuthSession(() => {
@@ -152,6 +155,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const login = useCallback(
     async (email: string, password: string): Promise<void> => {
+      setSuppressRedirectFrom(false);
       const response = await apiClient.post<AuthResponse>('/api/auth/login', {
         email: email.trim(),
         password,
@@ -175,11 +179,16 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     } catch {
       // Always purge local session credentials even if backend is unreachable
     } finally {
+      setSuppressRedirectFrom(true);
       clearAuthSession();
       setUser(null);
       setEmployee(null);
       setHasAccessToken(false);
     }
+  }, []);
+
+  const clearSuppressRedirectFrom = useCallback(() => {
+    setSuppressRedirectFrom(false);
   }, []);
 
   const refreshProfile = useCallback(async (): Promise<void> => {
@@ -200,6 +209,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       isEmployee,
       login,
       logout,
+      suppressRedirectFrom,
+      clearSuppressRedirectFrom,
       refreshProfile,
       hasRole,
       hasAnyRole,
@@ -217,6 +228,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       isEmployee,
       login,
       logout,
+      suppressRedirectFrom,
+      clearSuppressRedirectFrom,
       refreshProfile,
       hasRole,
       hasAnyRole,
