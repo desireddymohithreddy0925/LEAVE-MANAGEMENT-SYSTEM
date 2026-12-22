@@ -33,6 +33,11 @@ app:
   jwt:
     secret: ${JWT_SECRET:testOnlySecretKeyForUnitAndIntegrationTestsThatIsAtLeast32BytesLong!}
   security:
+    rate-limit:
+      # High ceiling for cached-context H2 suites where 1250+ tests share 127.0.0.1 within 60s;
+      # strict rate limiting (30/300) is enforced in application-prod.yml and tested in ProdProfileHttpSecurityE2ETest.
+      auth-max-requests: ${RATE_LIMIT_AUTH_MAX_REQUESTS:10000}
+      api-max-requests: ${RATE_LIMIT_API_MAX_REQUESTS:50000}
     encryption:
       key: ${ENCRYPTION_KEY:testOnlyMasterEncryptionKeyForUnitAndIntegrationTests256Bit!}
       previous-keys: ${ENCRYPTION_PREVIOUS_KEYS:}

@@ -78,6 +78,10 @@ public class ProductionSecurityValidator {
             throw new IllegalStateException("Production startup failed: An insecure default or placeholder ENCRYPTION_KEY is configured. A unique 256-bit key is required in production.");
         }
 
+        if (trimmedJwtSecret.equals(trimmedEncKey)) {
+            throw new IllegalStateException("Production startup failed: JWT_SECRET and ENCRYPTION_KEY must be distinct cryptographic keys.");
+        }
+
         log.info("Production Security Audit PASSED: All mandatory production credentials and encryption keys verified.");
     }
 }

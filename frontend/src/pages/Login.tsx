@@ -48,13 +48,14 @@ export const Login: React.FC = () => {
   const [authError, setAuthError] = useState<string | null>(null);
   const [sessionNotice, setSessionNotice] = useState<string | null>(null);
 
-  // Destination after login (preserve query string and hash for deep links)
+  // Destination after login (strictly allow relative intra-app paths, preventing open redirects)
   const fromLocation = (
     location.state as { from?: { pathname?: string; search?: string; hash?: string } }
   )?.from;
-  const from = fromLocation?.pathname
+  const candidateFrom = fromLocation?.pathname
     ? `${fromLocation.pathname}${fromLocation.search || ''}${fromLocation.hash || ''}`
     : '/';
+  const from = /^\/(?![/\\])/.test(candidateFrom) ? candidateFrom : '/';
 
   // Read URL query parameters for session expiration or unauthorized redirection
   useEffect(() => {

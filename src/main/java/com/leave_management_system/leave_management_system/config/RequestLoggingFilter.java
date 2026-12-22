@@ -56,10 +56,7 @@ public class RequestLoggingFilter extends OncePerRequestFilter {
     }
 
     private String sanitizeForLog(String input) {
-        if (input == null) {
-            return "";
-        }
-        return input.replace('\r', '_').replace('\n', '_');
+        return com.leave_management_system.leave_management_system.security.LogSanitizer.sanitize(input);
     }
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)

@@ -36,6 +36,15 @@ app:
   # Production reverse proxy IP resolution (tightly controlled, no broad private ranges)
   security:
     trusted-proxies: ${SECURITY_TRUSTED_PROXIES:127.0.0.1,::1}
+    cors:
+      # Strict deny-by-default in prod unless explicitly configured via CORS_ALLOWED_ORIGINS
+      allowed-origin-patterns: "${CORS_ALLOWED_ORIGINS:}"
+    rate-limit:
+      enabled: ${RATE_LIMIT_ENABLED:true}
+      auth-max-requests: ${RATE_LIMIT_AUTH_MAX_REQUESTS:30}
+      api-max-requests: ${RATE_LIMIT_API_MAX_REQUESTS:300}
+      window-seconds: ${RATE_LIMIT_WINDOW_SECONDS:60}
+      max-tracked-clients: ${RATE_LIMIT_MAX_TRACKED_CLIENTS:10000}
     encryption:
       key: ${ENCRYPTION_KEY}
       previous-keys: ${ENCRYPTION_PREVIOUS_KEYS:}
@@ -44,6 +53,13 @@ jwt:
   secret: ${JWT_SECRET}
   expirationMs: ${JWT_EXPIRATION:900000}
   refreshExpirationMs: ${JWT_REFRESH_EXPIRATION:604800000}
+
+# Disable interactive API docs in production unless explicitly enabled
+springdoc:
+  api-docs:
+    enabled: ${SWAGGER_ENABLED:false}
+  swagger-ui:
+    enabled: ${SWAGGER_ENABLED:false}
 
 # Hardened Actuator Configuration (Zero public information disclosure)
 management:

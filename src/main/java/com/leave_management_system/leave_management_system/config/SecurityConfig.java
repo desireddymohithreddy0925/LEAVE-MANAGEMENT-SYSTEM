@@ -1,10 +1,14 @@
 package com.leave_management_system.leave_management_system.config;
 
+import com.leave_management_system.leave_management_system.config.properties.AppProperties;
 import com.leave_management_system.leave_management_system.exception.CustomAccessDeniedHandler;
 import com.leave_management_system.leave_management_system.exception.CustomAuthenticationEntryPoint;
 import com.leave_management_system.leave_management_system.security.CustomUserDetailsService;
 import com.leave_management_system.leave_management_system.security.JwtAuthenticationFilter;
+import com.leave_management_system.leave_management_system.security.RateLimitingFilter;
 import com.leave_management_system.leave_management_system.security.idempotency.IdempotencyFilter;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -36,6 +40,18 @@ public class SecurityConfig {
     private final IdempotencyFilter idempotencyFilter;
     private final CustomAuthenticationEntryPoint authenticationEntryPoint;
     private final CustomAccessDeniedHandler accessDeniedHandler;
+
+    @Autowired(required = false)
+    private AppProperties appProperties;
+
+    @Autowired(required = false)
+    private RateLimitingFilter rateLimitingFilter;
+
+    @Value("${springdoc.swagger-ui.enabled:true}")
+    private boolean swaggerUiEnabled = true;
+
+    @Value("${springdoc.api-docs.enabled:true}")
+    private boolean apiDocsEnabled = true;
 
     public SecurityConfig(CustomUserDetailsService userDetailsService,
                           JwtAuthenticationFilter jwtAuthenticationFilter,
@@ -87,12 +103,16 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOriginPatterns(List.of(
-                "http://localhost:[*]",
-                "https://localhost:[*]",
-                "http://127.0.0.1:[*]",
-                "https://127.0.0.1:[*]"
-        ));
+        List<String> allowedOrigins = (appProperties != null && appProperties.getSecurity() != null
+                && appProperties.getSecurity().getCors() != null)
+                ? appProperties.getSecurity().getCors().getNormalizedAllowedOriginPatterns()
+                : List.of(
+                        "http://localhost:[*]",
+                        "https://localhost:[*]",
+                        "http://127.0.0.1:[*]",
+                        "https://127.0.0.1:[*]"
+                );
+        configuration.setAllowedOriginPatterns(allowedOrigins);
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of(
                 "Authorization",
@@ -136,17 +156,24 @@ public class SecurityConfig {
                 .accessDeniedHandler(accessDeniedHandler)
             )
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-            .authorizeHttpRequests(auth -> 
+            .authorizeHttpRequests(auth -> {
                 auth.requestMatchers("/api/auth/change-password").authenticated()
                     .requestMatchers("/api/auth/login-history/**", "/api/auth/login-history").authenticated()
                     .requestMatchers("/api/auth/**").permitAll()
                     .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
-                    .requestMatchers("/actuator/**").hasRole("ADMIN")
-                    .requestMatchers("/swagger-ui/**", "/v3/api-docs/**").permitAll()
-                    .anyRequest().authenticated()
-            );
+                    .requestMatchers("/actuator/**").hasRole("ADMIN");
+                if (swaggerUiEnabled || apiDocsEnabled) {
+                    auth.requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll();
+                } else {
+                    auth.requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").denyAll();
+                }
+                auth.anyRequest().authenticated();
+            });
 
         http.authenticationProvider(authenticationProvider());
+        if (rateLimitingFilter != null) {
+            http.addFilterBefore(rateLimitingFilter, UsernamePasswordAuthenticationFilter.class);
+        }
         http.addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
         http.addFilterAfter(idempotencyFilter, JwtAuthenticationFilter.class);
 

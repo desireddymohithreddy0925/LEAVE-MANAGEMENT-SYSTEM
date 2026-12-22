@@ -108,6 +108,12 @@ public class AppProperties {
         @Valid
         private EncryptionProperties encryption = new EncryptionProperties();
 
+        @Valid
+        private CorsProperties cors = new CorsProperties();
+
+        @Valid
+        private RateLimitProperties rateLimit = new RateLimitProperties();
+
         public String getTrustedProxies() {
             return trustedProxies;
         }
@@ -130,6 +136,116 @@ public class AppProperties {
 
         public void setEncryption(EncryptionProperties encryption) {
             this.encryption = encryption;
+        }
+
+        public CorsProperties getCors() {
+            return cors;
+        }
+
+        public void setCors(CorsProperties cors) {
+            this.cors = cors;
+        }
+
+        public RateLimitProperties getRateLimit() {
+            return rateLimit;
+        }
+
+        public void setRateLimit(RateLimitProperties rateLimit) {
+            this.rateLimit = rateLimit;
+        }
+    }
+
+    /**
+     * CORS allowed origin pattern configuration.
+     */
+    public static class CorsProperties {
+
+        private java.util.List<String> allowedOriginPatterns = new java.util.ArrayList<>(java.util.List.of(
+                "http://localhost:[*]",
+                "https://localhost:[*]",
+                "http://127.0.0.1:[*]",
+                "https://127.0.0.1:[*]"
+        ));
+
+        public java.util.List<String> getAllowedOriginPatterns() {
+            return allowedOriginPatterns;
+        }
+
+        public void setAllowedOriginPatterns(java.util.List<String> allowedOriginPatterns) {
+            this.allowedOriginPatterns = allowedOriginPatterns != null
+                    ? new java.util.ArrayList<>(allowedOriginPatterns)
+                    : new java.util.ArrayList<>();
+        }
+
+        public java.util.List<String> getNormalizedAllowedOriginPatterns() {
+            if (allowedOriginPatterns == null) {
+                return java.util.List.of();
+            }
+            return allowedOriginPatterns.stream()
+                    .filter(java.util.Objects::nonNull)
+                    .map(String::trim)
+                    .filter(s -> !s.isEmpty())
+                    .toList();
+        }
+    }
+
+    /**
+     * HTTP request rate limiting thresholds.
+     */
+    public static class RateLimitProperties {
+
+        private boolean enabled = true;
+
+        @Min(value = 1, message = "Auth rate limit must be at least 1 request per window")
+        private int authMaxRequests = 120;
+
+        @Min(value = 1, message = "API rate limit must be at least 1 request per window")
+        private int apiMaxRequests = 1000;
+
+        @Min(value = 1, message = "Rate limit window must be at least 1 second")
+        private int windowSeconds = 60;
+
+        @Min(value = 100, message = "Max tracked clients must be at least 100")
+        private int maxTrackedClients = 10000;
+
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
+        }
+
+        public int getAuthMaxRequests() {
+            return authMaxRequests;
+        }
+
+        public void setAuthMaxRequests(int authMaxRequests) {
+            this.authMaxRequests = authMaxRequests;
+        }
+
+        public int getApiMaxRequests() {
+            return apiMaxRequests;
+        }
+
+        public void setApiMaxRequests(int apiMaxRequests) {
+            this.apiMaxRequests = apiMaxRequests;
+        }
+
+        public int getWindowSeconds() {
+            return windowSeconds;
+        }
+
+        public void setWindowSeconds(int windowSeconds) {
+            this.windowSeconds = windowSeconds;
+        }
+
+        public int getMaxTrackedClients() {
+            return maxTrackedClients;
+        }
+
+        public void setMaxTrackedClients(int maxTrackedClients) {
+            this.maxTrackedClients = maxTrackedClients;
         }
     }
 

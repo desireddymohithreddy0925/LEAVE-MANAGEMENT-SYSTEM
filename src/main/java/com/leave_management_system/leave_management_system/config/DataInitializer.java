@@ -8,10 +8,14 @@ import com.leave_management_system.leave_management_system.repository.RoleReposi
 import com.leave_management_system.leave_management_system.repository.UserRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.core.env.Environment;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -25,6 +29,15 @@ public class DataInitializer implements CommandLineRunner {
     private final EmployeeRepository employeeRepository;
     private final PasswordEncoder passwordEncoder;
 
+    @Autowired(required = false)
+    private Environment environment;
+
+    @Value("${ADMIN_EMAIL:admin@leavemanagement.com}")
+    private String initialAdminEmail = "admin@leavemanagement.com";
+
+    @Value("${ADMIN_PASSWORD:Admin@123}")
+    private String initialAdminPassword = "Admin@123";
+
     public DataInitializer(UserRepository userRepository,
                            RoleRepository roleRepository,
                            EmployeeRepository employeeRepository,
@@ -37,8 +50,18 @@ public class DataInitializer implements CommandLineRunner {
 
     @Override
     public void run(String... args) {
-        String adminEmail = "admin@leavemanagement.com";
+        String adminEmail = (initialAdminEmail != null && !initialAdminEmail.isBlank())
+                ? initialAdminEmail.trim()
+                : "admin@leavemanagement.com";
+        String adminPassword = (initialAdminPassword != null && !initialAdminPassword.isBlank())
+                ? initialAdminPassword
+                : "Admin@123";
+
         if (userRepository.findByEmail(adminEmail).isEmpty()) {
+            boolean isProd = environment != null && Arrays.asList(environment.getActiveProfiles()).contains("prod");
+            if (isProd && "Admin@123".equals(adminPassword)) {
+                log.warn("Production bootstrap warning: initializing administrator [{}] with default credential policy. Set ADMIN_PASSWORD explicitly for non-ephemeral deployments.", adminEmail);
+            }
             log.info("Initializing default administrative account: {}", adminEmail);
 
             Role adminRole = roleRepository.findByName("ADMIN")
@@ -52,7 +75,7 @@ public class DataInitializer implements CommandLineRunner {
 
             User adminUser = new User();
             adminUser.setEmail(adminEmail);
-            adminUser.setPassword(passwordEncoder.encode("Admin@123"));
+            adminUser.setPassword(passwordEncoder.encode(adminPassword));
             adminUser.setActive(true);
             adminUser.setAccountNonLocked(true);
             adminUser.setRoles(new HashSet<>(Set.of(adminRole, managerRole, hrRole, employeeRole)));

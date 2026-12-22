@@ -21,6 +21,9 @@ app:
   jwt:
     secret: ${JWT_SECRET:testOnlySecretKeyForUnitAndIntegrationTestsThatIsAtLeast32BytesLong!}
   security:
+    rate-limit:
+      auth-max-requests: ${RATE_LIMIT_AUTH_MAX_REQUESTS:10000}
+      api-max-requests: ${RATE_LIMIT_API_MAX_REQUESTS:50000}
     encryption:
       key: ${ENCRYPTION_KEY:testOnlyMasterEncryptionKeyForUnitAndIntegrationTests256Bit!}
 

@@ -23,7 +23,7 @@ RUN npm run typecheck \
 # ==============================================================================
 # Stage 2: Unprivileged Nginx Runtime Serving Static Assets + API Proxy
 # ==============================================================================
-FROM nginxinc/nginx-unprivileged:1.27-alpine AS runner
+FROM nginx/nginx-unprivileged:1.30-alpine3.24 AS runner
 
 LABEL maintainer="Leave Management System Team" \
       version="1.0.0" \

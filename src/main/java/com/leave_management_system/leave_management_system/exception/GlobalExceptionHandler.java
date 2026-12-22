@@ -224,7 +224,8 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
     public ResponseEntity<ErrorResponseDTO> handleDataIntegrityViolationException(
             org.springframework.dao.DataIntegrityViolationException exception) {
-        log.warn("Database data integrity violation: {}", exception.getMessage());
+        log.warn("Database data integrity violation: {}",
+                com.leave_management_system.leave_management_system.security.LogSanitizer.sanitize(exception.getMessage()));
         ErrorResponseDTO response = new ErrorResponseDTO(HttpStatus.CONFLICT.value(), "Conflict",
                 "Database integrity constraint violation: The requested operation violates unique or referential integrity constraints.");
         return new ResponseEntity<>(response, HttpStatus.CONFLICT);
@@ -265,7 +266,9 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponseDTO> handleGenericException(Exception exception) {
-        log.error("Unhandled exception: ", exception);
+        log.error("Unhandled exception [{}]: {}",
+                exception.getClass().getSimpleName(),
+                com.leave_management_system.leave_management_system.security.LogSanitizer.sanitize(exception.getMessage()));
         ErrorResponseDTO response = new ErrorResponseDTO(HttpStatus.INTERNAL_SERVER_ERROR.value(), "Internal Server Error", "An unexpected error occurred");
         return new ResponseEntity<>(response, HttpStatus.INTERNAL_SERVER_ERROR);
     }
