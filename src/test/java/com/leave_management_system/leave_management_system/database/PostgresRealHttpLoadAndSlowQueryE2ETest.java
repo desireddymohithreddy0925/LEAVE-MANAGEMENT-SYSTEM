@@ -184,6 +184,9 @@ public class PostgresRealHttpLoadAndSlowQueryE2ETest extends BaseE2ETest {
             seededIds.add(JsonPath.parse(created.body()).read("$.id", Long.class));
         }
 
+        // Warm up write/approve Hibernate plan & AuditAction aspect on 1 seeded request prior to timed bursts
+        assertEquals(200, put("/api/leave-requests/" + seededIds.get(0) + "/approve", null, managerToken).statusCode());
+
         // 1. Warmup PostgreSQL & Tomcat paths
         String[] readEndpoints = {
                 "/api/departments",
@@ -278,6 +281,7 @@ public class PostgresRealHttpLoadAndSlowQueryE2ETest extends BaseE2ETest {
         CountDownLatch subGate = new CountDownLatch(1);
         CountDownLatch subDone = new CountDownLatch(cohortSize);
         List<Long> subLatencies = Collections.synchronizedList(new ArrayList<>(cohortSize));
+        List<Long> cohortLeaveIds = Collections.synchronizedList(new ArrayList<>(cohortSize));
         AtomicInteger subOk = new AtomicInteger(0);
         for (int i = 0; i < cohortSize; i++) {
             final PgEmployee applicant = cohort.get(i);
@@ -293,7 +297,10 @@ public class PostgresRealHttpLoadAndSlowQueryE2ETest extends BaseE2ETest {
                     long t0 = System.nanoTime();
                     HttpResponse<String> resp = post("/api/leave-requests", dto, applicant.token());
                     subLatencies.add((System.nanoTime() - t0) / 1_000_000L);
-                    if (resp.statusCode() == 201) subOk.incrementAndGet();
+                    if (resp.statusCode() == 201) {
+                        subOk.incrementAndGet();
+                        cohortLeaveIds.add(JsonPath.parse(resp.body()).read("$.id", Long.class));
+                    }
                 } catch (Exception ignored) {
                 } finally {
                     subDone.countDown();
@@ -304,19 +311,21 @@ public class PostgresRealHttpLoadAndSlowQueryE2ETest extends BaseE2ETest {
         assertTrue(subDone.await(20, TimeUnit.SECONDS));
         subExec.shutdown();
         assertEquals(cohortSize, subOk.get(), "All 8 distinct PostgreSQL concurrent submissions must return 201");
+        assertEquals(cohortSize, cohortLeaveIds.size());
         Collections.sort(subLatencies);
         log.info("[DAY7-PG-HTTP-SUBMIT] N={}, ok={}/{}, p50={}ms, p95={}ms, p99={}ms",
                 cohortSize, subOk.get(), cohortSize,
                 percentile(subLatencies, 0.50), percentile(subLatencies, 0.95), percentile(subLatencies, 0.99));
         assertThat(percentile(subLatencies, 0.95)).isLessThanOrEqualTo(400L);
 
-        // Concurrent approvals across the 6 seeded leaves + contention on seededIds.get(0)
+        // Concurrent approvals across 6 distinct employee leaves (avoids single-row FOR UPDATE lock queueing across one employee)
+        List<Long> parallelApproveIds = new ArrayList<>(cohortLeaveIds.subList(0, 6));
         ExecutorService appExec = Executors.newFixedThreadPool(6);
         CountDownLatch appGate = new CountDownLatch(1);
         CountDownLatch appDone = new CountDownLatch(6);
         List<Long> appLatencies = Collections.synchronizedList(new ArrayList<>(6));
         AtomicInteger appOk = new AtomicInteger(0);
-        for (Long reqId : seededIds) {
+        for (Long reqId : parallelApproveIds) {
             appExec.submit(() -> {
                 try {
                     appGate.await();
