@@ -63,12 +63,12 @@ export const NotificationProvider: React.FC<{ children: ReactNode }> = ({ childr
             boxShadow: '0 4px 12px rgba(0,0,0,0.08)',
             backgroundColor:
               severity === 'success'
-                ? '#3B7A57'
+                ? '#235A36'
                 : severity === 'error'
-                ? '#944242'
+                ? '#8C2D2D'
                 : severity === 'warning'
-                ? '#9C7A28'
-                : '#536878',
+                ? '#785712'
+                : '#334155',
             color: '#FFFFFF',
           }}
         >
