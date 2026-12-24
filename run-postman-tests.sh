@@ -28,12 +28,44 @@ SERVER_PID=""
 if lsof -Pi :$PORT -sTCP:LISTEN -t >/dev/null ; then
     echo "Existing service detected on port $PORT. Using existing instance."
 else
-    echo "Pre-compiling application and resolving Maven plugin dependencies..."
-    ./mvnw -B test-compile org.springframework.boot:spring-boot-maven-plugin:help -q
+    JAR_FILE="target/leave-management-system.jar"
+    if [ "${USE_PACKAGED_JAR:-false}" != "true" ]; then
+        if [ ! -f "$JAR_FILE" ] || [ -n "$(find src pom.xml -newer "$JAR_FILE" 2>/dev/null | head -n 1)" ]; then
+            echo "Building executable JAR with bounded Maven Central retries..."
+            if ! ./mvnw -o -B package -DskipTests -q >/dev/null 2>&1; then
+                build_ok=false
+                for attempt in 1 2 3 4; do
+                    if ./mvnw -B package -DskipTests -Dmaven.artifact.threads=2 -Daether.connector.http.retryHandler.count=5; then
+                        build_ok=true
+                        break
+                    fi
+                    echo "Maven package attempt $attempt failed; retrying after backoff..."
+                    sleep $((attempt * 15))
+                done
+                if [ "$build_ok" != "true" ]; then
+                    echo "ERROR: Failed to build $JAR_FILE after 4 attempts."
+                    exit 1
+                fi
+            fi
+        fi
+    fi
+
+    if [ ! -f "$JAR_FILE" ]; then
+        echo "ERROR: Expected packaged JAR at $JAR_FILE"
+        exit 1
+    fi
 
     echo "Starting Spring Boot application on port $PORT (test profile)..."
-    ./mvnw -B spring-boot:run \
-        -Dspring-boot.run.arguments="--spring.profiles.active=test --server.port=$PORT --app.jwt.secret=$JWT_SECRET --jwt.secret=$JWT_SECRET --app.security.encryption.key=$ENCRYPTION_KEY" \
+    JAVA_CMD="java"
+    if [ -n "${JAVA_HOME:-}" ] && [ -x "${JAVA_HOME}/bin/java" ]; then
+        JAVA_CMD="${JAVA_HOME}/bin/java"
+    fi
+    "$JAVA_CMD" -jar "$JAR_FILE" \
+        --spring.profiles.active=test \
+        --server.port="$PORT" \
+        --app.jwt.secret="$JWT_SECRET" \
+        --jwt.secret="$JWT_SECRET" \
+        --app.security.encryption.key="$ENCRYPTION_KEY" \
         > "$REPORT_DIR/spring-boot.log" 2>&1 &
     SERVER_PID=$!
     echo "Application started with PID: $SERVER_PID"
@@ -41,7 +73,6 @@ else
     cleanup() {
         if [ -n "$SERVER_PID" ]; then
             echo "Shutting down application (PID: $SERVER_PID)..."
-            pkill -9 -P "$SERVER_PID" 2>/dev/null || true
             kill -9 "$SERVER_PID" 2>/dev/null || true
         fi
     }
