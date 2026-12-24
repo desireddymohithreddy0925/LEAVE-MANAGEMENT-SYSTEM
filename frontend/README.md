@@ -10,8 +10,8 @@ For the full endpoint-by-endpoint contract matrix, DTO schema verification, envi
 
 - **Framework**: React `18.3.1` + TypeScript `5.5.3` + Vite `5.4.2`
 - **UI Library**: Material UI (`@mui/material` `5.16.7`, `@mui/icons-material` `5.16.7`, `@emotion/react`, `@emotion/styled`)
-- **Routing**: React Router (`react-router-dom` `6.26.2`)
-- **HTTP Client**: Axios (`1.7.7`)
+- **Routing**: React Router (`react-router-dom` `7.18.8`) + route-level `React.lazy` code splitting
+- **HTTP Client**: Axios (`^1.7.7` — live `npm audit` moderate `GHSA-26pv-57r2-4g6r` tracked as `KI-013`)
 - **Design System (`src/theme/theme.ts`)**: Executive Enterprise theme pairing `#FAF9F6` parchment light surfaces, `#0D0F12` / `#111315` charcoal sidebar/cards, and `#B8976C` muted gold accents with `Playfair Display`, `Inter`, and `Cinzel` fonts (`index.html`).
 
 ### Core Client & Auth Design
@@ -112,8 +112,7 @@ npm run e2e:typecheck
 # Automated test suite (Vitest + React Testing Library)
 npm test
 
-# Full-stack real Chromium E2E + Axe WCAG checks against compiled dist/ (requires Playwright Chromium)
-npm run test:e2e
+- Full-stack real Chromium E2E + Axe WCAG checks (`6` specs across Desktop/Tablet/Mobile viewports, route perf, and all 5 roles including `SECURITY_OFFICER`): `npm --prefix frontend run test:e2e`
 
 # Start development server (http://localhost:5173)
 npm run dev

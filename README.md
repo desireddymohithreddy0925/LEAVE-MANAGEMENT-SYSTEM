@@ -5,13 +5,11 @@
 This is a complete, enterprise-ready Leave Management System backend built with Java and Spring Boot. It handles core employee logic, leave requests, leave balances, and department structures while explicitly enforcing business rules (overlap detection, weekend exclusion, and balance integrity).
 
 ## Tech Stack
-- **Java 17+**
-- **Spring Boot 3.3+** (Web, Data JPA, Validation, Actuator)
-- **PostgreSQL 15**
-- **Docker & Docker Compose**
-- **Liquibase** (Database Migrations)
-- **Maven** (Build Tool)
-- **Springdoc OpenAPI** (Swagger API Documentation)
+- **Java 21+** *(verified on Temurin 21 in CI/Docker and JDK 25 locally)*
+- **Spring Boot 4.1.4** (Web, Data JPA, Validation, Actuator, Spring Security)
+- **PostgreSQL 15 / 17** & **Liquibase** (Database Migrations)
+- **React 18 + TypeScript + MUI v5** (Vite + unprivileged Nginx reverse proxy)
+- **Docker & Docker Compose**, **Maven**, **Springdoc OpenAPI** *(disabled in `prod`/`staging`)*
 
 ## Environment Profiles & Deployment Configuration
 
@@ -160,18 +158,18 @@ If you prefer running locally, start a local PostgreSQL container on port `5432`
 Configure your environment variables (`DB_USERNAME`, `DB_PASSWORD`) or edit `src/main/resources/application-dev.yml`.
 
 ### 3. Build & Test
-Run the complete backend automated test suite (`1,240` discovered tests — `1,239` executed + `1` `DockerDeploymentHttpLoadStressTest` auto-skipped when no Docker container serves `:8080`, plus `57` separate PostgreSQL integration tests in `5` `@Tag("postgres")` classes) and the synchronized frontend test/build suite (`8` Vitest files / `71` tests; latest CI verification in Run [`49326724802`](https://github.com/desireddymohithreddy0925/LEAVE-MANAGEMENT-SYSTEM/actions/runs/49326724802)):
+Run the complete backend automated test suite (`1,275` discovered tests — `1,274` executed locally/CI + `1` `DockerDeploymentHttpLoadStressTest` auto-skipped when no Docker container serves `:8080`, plus `63` separate PostgreSQL integration tests across `8` `@Tag("postgres")` classes) and the synchronized frontend test/build suite (`9` Vitest files / `77` tests + `6` Playwright Chromium E2E specs; latest green CI verification in Run [`51371835336`](https://github.com/desireddymohithreddy0925/LEAVE-MANAGEMENT-SYSTEM/actions/runs/51371835336)):
 ```bash
-# Execute standard full regression test suite (1,240 discovered; 1 skipped without live Docker on :8080)
+# Execute standard full regression test suite (1,275 discovered; 1 skipped without live Docker on :8080)
 ./mvnw clean test
 
-# Execute separate PostgreSQL live engine & disaster recovery integration tests (57 tests)
-./mvnw test -DexcludedGroups= -Dtest="DateAndConcurrencyPostgresRegressionIntegrationTest,PostgresBackupRestoreIntegrationTest,PostgresRollbackRecoveryValidationIntegrationTest,IdempotencyPostgresIntegrationTest,RaceConditionPostgresIntegrationTest"
+# Execute separate PostgreSQL live engine & disaster recovery integration tests (63 tests)
+./mvnw test -B -Dgroups=postgres -DexcludedGroups=
 
-# Execute frontend TypeScript check, Vitest suite (71/71), and production secret scan
+# Execute frontend TypeScript check, Vitest suite (77/77), and production secret scan
 npm --prefix frontend run typecheck && npm --prefix frontend run e2e:typecheck && npm --prefix frontend test && VITE_API_BASE_URL=/ npm --prefix frontend run build && EXPECT_SAME_ORIGIN_API=true npm --prefix frontend run verify:build
 
-# Execute full-stack Playwright Chromium E2E + Axe accessibility checks against production dist/
+# Execute full-stack Playwright Chromium E2E + Axe accessibility checks against production dist/ (6 specs)
 npm --prefix frontend run test:e2e
 ```
 
@@ -422,7 +420,7 @@ A user is only granted access if they possess the required **Permission** AND sa
 
 ## CI/CD Pipeline (GitHub Actions)
 
-The repository features a full-stack automated CI/CD pipeline ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) including `build-and-test`, `frontend-tests` (`tsc --noEmit`, `vitest run`, `vite build`, and `verify:build` secret scan), `postman-api-tests`, `docker-build-and-security` (backend + unprivileged Nginx frontend images), `docker-compose-e2e` (live Postgres + Spring Boot + Nginx SPA/API proxy verification), and `publish-image` on pushes to `main`. See [`frontend/DEPLOYMENT_CICD_GUIDE.md`](frontend/DEPLOYMENT_CICD_GUIDE.md) and [`ARCHITECTURE_AND_API_DOCUMENTATION.md`](ARCHITECTURE_AND_API_DOCUMENTATION.md) for the complete full-stack blueprint.
+The repository features a full-stack **7-job** automated CI/CD pipeline ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) including `build-and-test`, `postgres-integration-tests` (`63/63`), `frontend-tests` (`tsc --noEmit`, `e2e:typecheck`, `77/77` Vitest, `vite build`, `verify:build`), `postman-api-tests` (`56` requests / `102` assertions), `docker-build-and-security` (backend + unprivileged Nginx frontend images with Trivy audit), `docker-compose-e2e` (live Postgres + Spring Boot + Nginx SPA/API proxy + `6/6` Playwright Chromium E2E), and `publish-image` on pushes to `main` (latest `7/7` green Run [`51371835336`](https://github.com/desireddymohithreddy0925/LEAVE-MANAGEMENT-SYSTEM/actions/runs/51371835336)). See [`PHASE_14_FINAL_RELEASE_CERTIFICATION_REPORT.md`](PHASE_14_FINAL_RELEASE_CERTIFICATION_REPORT.md), [`frontend/DEPLOYMENT_CICD_GUIDE.md`](frontend/DEPLOYMENT_CICD_GUIDE.md), and [`ARCHITECTURE_AND_API_DOCUMENTATION.md`](ARCHITECTURE_AND_API_DOCUMENTATION.md).
 
 ```
 ┌───────────────────────────────────────────────────────────────────────────────────┐

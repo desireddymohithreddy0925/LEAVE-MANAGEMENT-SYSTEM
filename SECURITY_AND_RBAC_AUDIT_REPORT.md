@@ -3,9 +3,9 @@
 
 **Document Classification:** Production Security & Governance Dossier  
 **Release Target:** v1.0.0-RELEASE  
-**Original Audit Date:** November 21, 2026 *(Phase 11)* | **Phase 14 Day 1 Reconciliation:** December 15, 2026  
+**Original Audit Date:** November 21, 2026 *(Phase 11)* | **Phase 14 Day 10 Reconciliation:** December 24, 2026  
 **Auditor:** Antigravity Security Engineering  
-**Overall Security Rating:** 🟡 **CONDITIONAL — `2` OPEN HIGH BACKEND SECURITY FINDINGS (`BE-SEC-001`, `BE-SEC-002`) QUEUED FOR PHASE 14 HARDENING** *(Nov 21 static rating was `A+` before live multi-role HTTP/E2E audits surfaced Jackson 3 PII serialization bypass & plaintext `"ChangeMe123!"` initialization)*
+**Overall Security Rating:** 🟡 **CONDITIONAL — `2` OPEN HIGH BACKEND SECURITY DEFECTS (`BE-SEC-001`, `BE-SEC-002`) + `KI-012` / `KI-013`** *(Day 3–9 hardening completed `HttpOnly` refresh cookies, `RateLimitingFilter`, `LogSanitizer`, Spring Boot `4.1.4` (`0` Trivy JAR CVEs in Run `51371835336`), `nginx/nginx-unprivileged:1.30-alpine3.24`, deny-by-default prod CORS, and Staging E2E verification; `BE-SEC-001`, `BE-SEC-002`, `KI-012`, and `KI-013` remain open before Production GA)*
 
 ---
 
@@ -138,9 +138,10 @@ Implemented via `ProductionSecurityValidator.java`, executing before HTTP listen
 
 ---
 
-## 7. Security Certification Sign-Off (Reconciled Dec 15, 2026)
+## 7. Security Certification Sign-Off (Reconciled Dec 24, 2026 — Phase 14 Day 10)
 
-- **Automated Dependency / Image Scan**: Container Trivy scan passing in CI Run [`49326724802`](https://github.com/desireddymohithreddy0925/LEAVE-MANAGEMENT-SYSTEM/actions/runs/49326724802/job/151788505255) (`6/6` jobs green on `cd25edc`)
-- **Open High Backend Security Defects**: **`2`** (`BE-SEC-001` plaintext employee creation password; `BE-SEC-002` Jackson 2 vs Jackson 3 `@SensitiveData` HTTP serialization bypass) — see [`KNOWN_ISSUES_AND_RISK_REGISTER.md`](KNOWN_ISSUES_AND_RISK_REGISTER.md)
-- **Security Lead Sign-Off**: Principal Security Architect  
-- **Verdict**: **🟡 CONDITIONAL — APPROVED FOR PHASE 14 HARDENING / HOLD PRODUCTION PROMOTION UNTIL `BE-SEC-001` & `BE-SEC-002` ARE FIXED AND REGRESSION-TESTED**
+- **Automated Dependency / Image Scan:** CI Run [`51371835336`](https://github.com/desireddymohithreddy0925/LEAVE-MANAGEMENT-SYSTEM/actions/runs/51371835336/job/158721007150) (`4bfe9fe`, `7/7` jobs passing): `leave-management-system:ci` reported **`0` OS / `0` JAR CVEs** on Spring Boot `4.1.4`, and `leave-management-frontend:ci` (`nginx/nginx-unprivileged:1.30-alpine3.24`) reported `0` Critical / `9` High OS CVEs; live Dec 24 `npm --prefix frontend audit --omit=dev` surfaced `1` newly disclosed moderate advisory (`axios <= 1.21.1`, `GHSA-26pv-57r2-4g6r`, tracked as `KI-013`).
+- **Rate Limiting, CORS, Swagger & Log Hygiene (`prod` E2E + Staging):** Verified via `ProdProfileHttpSecurityE2ETest` (`4/4`), `ProductionSecurityAndInfrastructureAuditIntegrationTest` (`7/7`), and live Day 9 Staging validation ([`PHASE_14_DAY_8_PRODUCTION_SECURITY_INFRASTRUCTURE_REPORT.md`](PHASE_14_DAY_8_PRODUCTION_SECURITY_INFRASTRUCTURE_REPORT.md), [`PHASE_14_DAY_9_STAGING_DEPLOYMENT_REPORT.md`](PHASE_14_DAY_9_STAGING_DEPLOYMENT_REPORT.md)).
+- **Open Security Items Before Production GA:** `BE-SEC-001` (plaintext `"ChangeMe123!"` on `POST /api/employees`), `BE-SEC-002` (Jackson 2 vs Jackson 3 `@SensitiveData` HTTP bypass), `KI-012` (`Employee.phone` lacks `@Convert(converter = AesGcmEncryptionConverter.class)`), and `KI-013` (moderate `axios` patch advisory) — see [`KNOWN_ISSUES_AND_RISK_REGISTER.md`](KNOWN_ISSUES_AND_RISK_REGISTER.md).
+- **Security Lead Sign-Off:** Principal Security Architect  
+- **Verdict:** **🟡 CONDITIONAL — CERTIFIED FOR CONTROLLED STAGING / HOLD UNCONDITIONAL PRODUCTION GA UNTIL `BE-SEC-001`, `BE-SEC-002`, `KI-012` & `KI-013` ARE REMEDIATED**

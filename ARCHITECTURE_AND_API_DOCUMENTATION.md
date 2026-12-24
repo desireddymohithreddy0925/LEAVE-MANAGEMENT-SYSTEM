@@ -3,15 +3,15 @@
 
 **Document Classification:** System Architecture & API Blueprint  
 **Release Target:** v1.0.0-RELEASE  
-**Updated Date:** December 13, 2026  
+**Updated Date:** December 24, 2026 *(Phase 14 Day 10 Reconciliation)*  
 **Auditor / Architecture Lead:** Full-Stack Engineering & Security Audit  
-**Specification Standard:** OpenAPI 3.0 / Springdoc Swagger UI (`http://localhost:8080/swagger-ui.html`)
+**Specification Standard:** OpenAPI 3.0 / Springdoc Swagger UI *(Enabled in `dev` at `http://localhost:8080/swagger-ui.html`; disabled cleanly in `prod` / `staging` unless `SWAGGER_ENABLED=true`)*
 
 ---
 
 ## 1. High-Level System Architecture
 
-The Leave Management System is a full-stack application combining a React 18 + TypeScript + Material UI v5 Single-Page Application (`frontend/`, 16 route views) with a stateless Spring Boot (`4.1.0`) REST API backend and PostgreSQL 15 persistence, unified behind an unprivileged Nginx reverse proxy container:
+The Leave Management System is a full-stack application combining a React 18 + TypeScript + Material UI v5 Single-Page Application (`frontend/`, 16 lazy-loaded route views) with a stateless Spring Boot (`4.1.4`) REST API backend (`open-in-view: false`, HikariCP bounds) and PostgreSQL `15` / `17` persistence, unified behind an unprivileged Nginx reverse proxy container:
 
 ```
                                 [Client Browser]
@@ -20,30 +20,29 @@ The Leave Management System is a full-stack application combining a React 18 + T
 ┌─────────────────────────────────────────────────────────────────────────────┐
 │ lms-public-net                                                              │
 │   ┌───────────────────────────────────────────────────────────────────────┐ │
-│   │ lms-frontend (nginxinc/nginx-unprivileged:1.27-alpine, UID 101:8080)  │ │
+│   │ lms-frontend (nginx/nginx-unprivileged:1.30-alpine3.24, UID 101:8080) │ │
 │   │                                                                       │ │
-│   │   • Serves compiled SPA static assets (frontend/dist/)                │ │
-│   │   • SPA history fallback (try_files $uri $uri/ /index.html)           │ │
+│   │   • Serves lazy-split SPA assets (28 files, 934.2 KB, 0 secrets)     │ │
+│   │   • Enforces CSP / X-Frame-Options: DENY / nosniff & edge limit_req   │ │
 │   │   • Same-origin reverse proxy: /api/* & /actuator/health -> app:8080  │ │
 │   └───────────────────────────────────┬───────────────────────────────────┘ │
 │                                       │ (X-Forwarded-For, X-Forwarded-Proto)│
 │                                       ▼                                     │
 │   ┌───────────────────────────────────────────────────────────────────────┐ │
-│   │ lms-backend (Spring Boot 4.1.0 on Temurin 21 JRE, UID 10001:10001)    │ │
+│   │ lms-backend (Spring Boot 4.1.4 on Temurin 21 JRE, UID 10001:10001)    │ │
 │   │                                                                       │ │
-│   │   [ClientIpResolver] ──> [IdempotencyFilter] ──> [JwtAuthFilter]      │ │
-│   │                                                        │              │ │
-│   │   [GlobalExceptionHandler] <── [19 REST Controllers] <─┘              │ │
+│   │   [ClientIpResolver] -> [RateLimitingFilter] -> [IdempotencyFilter]   │ │
+│   │         -> [JwtAuthenticationFilter] -> [19 REST Controllers]         │ │
 │   │                                        │                              │ │
 │   │   [CryptoService (AES-256-GCM)] <── [Domain Services + Pessimistic]   │ │
-│   │   [Liquibase Migrations (23 files)]      │ (HikariCP Pool)            │ │
-│   └──────────────────────────────────────────┼────────────────────────────┘ │
-└──────────────────────────────────────────────┼──────────────────────────────┘
-                                               │
-┌──────────────────────────────────────────────┼──────────────────────────────┐
-│ lms-internal-net (internal: true)            ▼                              │
+│   │   [Liquibase Migrations (29 PG)]       │ (HikariCP Pool, OSIV=false)  │ │
+│   └────────────────────────────────────────┼────────────────────────────┘ │
+└────────────────────────────────────────────┼──────────────────────────────┘
+                                             │
+┌────────────────────────────────────────────┼────────────────────────────────┐
+│ lms-internal-net (internal: true)          ▼                                │
 │   ┌───────────────────────────────────────────────────────────────────────┐ │
-│   │ lms-postgres (PostgreSQL 15 Alpine, Port 5432, Loopback Isolated)     │ │
+│   │ lms-postgres (PostgreSQL 15/17, Internal Port 5432, Isolated Network) │ │
 │   │   - Row-Level Pessimistic Locking & @Version Optimistic Locking       │ │
 │   │   - Persistent Volume: lms_postgres_data                              │ │
 │   └───────────────────────────────────────────────────────────────────────┘ │
@@ -53,10 +52,11 @@ The Leave Management System is a full-stack application combining a React 18 + T
 ### Frontend Application Architecture (`frontend/`)
 - **HTTP & Env Resolution ([client.ts](frontend/src/api/client.ts))**:
   - `resolveApiBaseUrl()` resolves `VITE_API_BASE_URL` to `""` for same-origin proxy deployments (`/` or empty string in production) and `http://localhost:8080` for local cross-origin development.
-  - Attaches `Authorization: Bearer <accessToken>` on outgoing requests and coalesces simultaneous `401 Unauthorized` responses into a single-flight `POST /api/auth/refresh` rotation call before replaying queued callers.
-- **Session Storage Security ([AuthContext.tsx](frontend/src/context/AuthContext.tsx))**:
+  - Attaches `Authorization: Bearer <accessToken>` and `X-Auth-Transport: cookie` (`withCredentials: true`) on outgoing requests and coalesces simultaneous `401 Unauthorized` responses into a single-flight `POST /api/auth/refresh` rotation call before replaying queued callers (protected against stale refresh races by `sessionGeneration`).
+- **Session Storage Security ([AuthContext.tsx](frontend/src/context/AuthContext.tsx), [`AuthCookieService.java`](src/main/java/com/leave_management_system/leave_management_system/security/AuthCookieService.java))**:
   - Short-lived JWT `accessToken` is held strictly in JavaScript RAM (never written to `localStorage` or `sessionStorage`).
-  - Rotating `refreshToken` and user summary metadata use tab-scoped `sessionStorage` to rehydrate sessions across same-tab browser reloads; legacy `localStorage` auth keys are scrubbed at module load.
+  - Browser SPA flows use server-set `HttpOnly; SameSite=Strict; Path=/api/auth` rotating refresh cookies (`+ Secure` under HTTPS or trusted TLS proxies), keeping `refreshToken: null` in JSON payloads and holding strictly non-secret UI user summary metadata (`lms_session_user_data`) in `sessionStorage` while scrubbing legacy storage keys (`lms_session_refresh_token`, `localStorage`). Non-cookie CLI/Newman clients without `X-Auth-Transport: cookie` retain JSON `refreshToken` compatibility.
+  - Route-level `React.lazy` splitting + semantic Vite `manualChunks` (`vendor-react`, `vendor-mui`, `vendor-http`, `vendor-icons`) eliminated chunk-size warnings (`index-*.js` reduced to `29.13 kB`).
 - **UI & Access Controls ([AppRoutes.tsx](frontend/src/routes/AppRoutes.tsx), [Sidebar.tsx](frontend/src/components/layout/Sidebar.tsx))**:
   - Role-based routing and navigation across `EMPLOYEE`, `MANAGER`, `HR`, `ADMIN`, and `SECURITY_OFFICER` roles (dual-approval sign-off workflows separate `MANAGER` Stage 1 from `HR` Stage 2).
   - Global WCAG `:focus-visible` outlines, `#main-content` skip link, responsive temporary/permanent drawer navigation, `<TableContainer>` horizontal touch scrolling, and `aria-labelledby` / `aria-label` semantics.
